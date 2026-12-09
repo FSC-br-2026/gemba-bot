@@ -11,3 +11,18 @@ Segredos (Settings > Secrets and variables > Actions):
 Ajustes: config/ofertas.json (buscas, desconto mínimo, afiliado) e config/bot.json (intervalo, janela de horário).
 Os dados (histórico, fila, artes) ficam na branch `estado`, que é sobrescrita a cada rodada.
 Para rodar na mão: aba Actions > Bot de ofertas > Run workflow .
+
+## Ofertas manuais (Amazon sem API, ou qualquer loja)
+Mande a oferta numa conversa privada com o bot no Telegram, de preferência com a foto/print do produto e o texto na legenda:
+
+```
+https://amzn.to/xxxxxx
+Controle DualSense Midnight Black
+de 499 por 379,90
+10x de 37,99            (opcional)
+Cupom GAMER10           (opcional, até 2 linhas viram tópicos)
+```
+
+Enquanto o workflow está rodando (7h às 23h), o bot confere a conversa a cada minuto, monta arte + legenda e põe a oferta no início da fila.
+Ele responde confirmando. Só aceita mensagens do id no segredo `TELEGRAM_ADMIN_ID` (sem o segredo, ele responde dizendo qual é o seu id).
+Para Amazon, use o link do SiteStripe (`amzn.to`, já tem sua tag). Links da Amazon não passam pelo is.gd, porque o programa de associados exige que o link deixe claro que vai para a Amazon.

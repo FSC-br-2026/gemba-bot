@@ -57,6 +57,8 @@ jobs:
           BOT_DADOS: dados
           BOT_CONFIG: config/bot.json
           BOT_SALVAR_CMD: bash salvar.sh
+          BOT_RECEBER_CMD: python3 manual.py dados
+          TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
