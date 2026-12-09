@@ -1,0 +1,90 @@
+{
+  "awin_affid": "3182034",
+  "awin_kabum_mid": "17729",
+  "amazon_tag": "",
+  "max_ofertas_mensagem": 60,
+  "buscas_kabum": {
+    "Jogos PS5": "jogo ps5",
+    "Jogos PS4": "jogo ps4",
+    "Jogos Nintendo Switch": "jogo nintendo switch",
+    "Consoles PlayStation": "console playstation 5",
+    "Consoles Nintendo": "console nintendo switch",
+    "Controles PlayStation": "controle dualsense",
+    "Controles Nintendo": "controle nintendo switch",
+    "Gift Cards": "gift card"
+  },
+  "categorias_validas": [
+    "Games/Playstation",
+    "Games/Nintendo",
+    "Gift Card/Cartão Presente/Games/PlayStation",
+    "Gift Card/Cartão Presente/Games/Nintendo"
+  ],
+  "excluir_palavras": [
+    "xbox",
+    "capa",
+    "pelicula",
+    "película",
+    "case",
+    "analogico",
+    "analógico",
+    "grip",
+    "suporte",
+    "cabo",
+    "bolsa",
+    "skin",
+    "adesivo",
+    "usado",
+    "recondicionado"
+  ],
+  "convite": "",
+  "_ajuda": {
+    "awin_affid": "seu ID de publisher na Awin (aparece no painel depois de aprovado)",
+    "amazon_tag": "sua tag de afiliado Amazon, ex.: seunome-20",
+    "convite": "link de convite do grupo",
+    "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
+    "historico_min_dias": "dias de acompanhamento de um produto antes de usar o selo MENOR PREÇO HISTÓRICO (antes disso, só BAIXOU DE PREÇO quando o preço cai)",
+    "selecao": "o que vale postar: desconto_real_pct = % mínimo abaixo do preço normal (mediana dos últimos 30 dias do histórico) por tipo; sem_historico_pct = % mínimo do desconto da loja para produto novo no histórico; já postada só volta se cair mais queda_para_repetir_pct, ou se subiu e caiu de novo depois de dias_para_repetir; sem oferta nova e com o canal parado há repetir_parado_min minutos (0 = desliga), volta a melhor oferta ainda válida postada há mais de repetir_apos_horas",
+    "shopee": "buscas na API de afiliados da Shopee; lojas: 1 = Shopee Mall (oficial), 2 = Indicada, 4 = Indicada+ (use [1] para só lojas oficiais); credenciais nos segredos SHOPEE_APP_ID e SHOPEE_SECRET",
+    "mercadolivre": "mais vendidos de Games pela API oficial; matt_word e matt_tool: gere um link no painel de afiliados do Mercado Livre, abra e copie esses valores da URL final (vazios = ML só entra no histórico, sem postar); credenciais nos segredos ML_CLIENT_ID e ML_CLIENT_SECRET"
+  },
+  "max_por_grupo": 15,
+  "historico_min_dias": 60,
+  "selecao": {
+    "desconto_real_pct": {"Jogos": 15, "Controles": 15, "Consoles": 8, "Gift": 5},
+    "sem_historico_pct": 30,
+    "queda_para_repetir_pct": 5,
+    "dias_para_repetir": 7,
+    "repetir_parado_min": 120,
+    "repetir_apos_horas": 24,
+    "excluir_palavras": ["carregador", "charging", "dock", "câmera", "camera"]
+  },
+  "shopee": {
+    "ativo": true,
+    "buscas": {
+      "Jogos PS5": "jogo ps5 midia fisica",
+      "Jogos PS4": "jogo ps4 midia fisica",
+      "Jogos Nintendo Switch": "jogo nintendo switch midia fisica",
+      "Consoles PlayStation": "console playstation 5",
+      "Consoles Nintendo": "console nintendo switch",
+      "Controles PlayStation": "controle dualsense",
+      "Controles Nintendo": "controle nintendo switch joy-con pro controller"
+    },
+    "nota_minima": 4.6,
+    "vendas_minimas": 5,
+    "max_por_grupo": 8,
+    "lojas": [
+      1,
+      2,
+      4
+    ],
+    "max_ofertas": 24
+  },
+  "mercadolivre": {
+    "matt_word": "gg20260819093809281",
+    "matt_tool": "54296193",
+    "max_produtos": 150,
+    "max_categorias": 60,
+    "max_por_grupo": 4,
+    "max_ofertas": 12
+  }
+}
