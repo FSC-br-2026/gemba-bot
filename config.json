@@ -1,0 +1,48 @@
+{
+  "awin_affid": "3182034",
+  "awin_kabum_mid": "17729",
+  "amazon_tag": "",
+  "max_ofertas_mensagem": 40,
+  "desconto_minimo_pct": 10,
+  "buscas_kabum": {
+    "Jogos PS5": "jogo ps5",
+    "Jogos PS4": "jogo ps4",
+    "Jogos Nintendo Switch": "jogo nintendo switch",
+    "Consoles PlayStation": "console playstation 5",
+    "Consoles Nintendo": "console nintendo switch",
+    "Controles PlayStation": "controle dualsense",
+    "Controles Nintendo": "controle nintendo switch",
+    "Gift Cards": "gift card"
+  },
+  "categorias_validas": [
+    "Games/Playstation",
+    "Games/Nintendo",
+    "Gift Card/Cartão Presente/Games/PlayStation",
+    "Gift Card/Cartão Presente/Games/Nintendo"
+  ],
+  "excluir_palavras": [
+    "xbox",
+    "capa",
+    "pelicula",
+    "película",
+    "case",
+    "analogico",
+    "analógico",
+    "grip",
+    "suporte",
+    "cabo",
+    "bolsa",
+    "skin",
+    "adesivo",
+    "usado",
+    "recondicionado"
+  ],
+  "convite": "",
+  "_ajuda": {
+    "awin_affid": "seu ID de publisher na Awin (aparece no painel depois de aprovado)",
+    "amazon_tag": "sua tag de afiliado Amazon, ex.: seunome-20",
+    "convite": "link de convite do grupo",
+    "max_por_grupo": "máximo de ofertas por categoria em cada coleta"
+  },
+  "max_por_grupo": 8
+}
