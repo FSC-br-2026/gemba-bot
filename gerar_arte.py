@@ -85,7 +85,9 @@ def gerar(d, saida):
     iw, ih = cw - 2 * borda, ch - 2 * borda
     img.paste((255, 255, 255), (cx0 + borda, cy0 + borda), caixa_arredondada(iw, ih, 30))
 
-    foto = Image.open(d["foto"]).convert("RGB")
+    foto = Image.open(d["foto"]).convert("RGBA")
+    fundo_branco = Image.new("RGBA", foto.size, (255, 255, 255, 255))
+    foto = Image.alpha_composite(fundo_branco, foto).convert("RGB")  # png transparente fica sobre branco
     if d.get("recorte"):  # [esq, topo, dir, baixo] em fração da foto
         e, t, r, b = d["recorte"]
         foto = foto.crop((int(e * foto.width), int(t * foto.height), int(r * foto.width), int(b * foto.height)))
@@ -123,10 +125,11 @@ def gerar(d, saida):
     # Faixa de preço
     base = 790
     f_de = fonte("Inter-SemiBold.otf", 38)
-    de = "De " + d["preco_de"]
-    dr.text((56, base + 8), de, font=f_de, fill=CINZA)
-    dw = dr.textlength(de, font=f_de)
-    dr.line((56 + 50, base + 31, 56 + dw, base + 31), fill=CINZA, width=4)
+    if d.get("preco_de"):
+        de = "De " + d["preco_de"]
+        dr.text((56, base + 8), de, font=f_de, fill=CINZA)
+        dw = dr.textlength(de, font=f_de)
+        dr.line((56 + 50, base + 31, 56 + dw, base + 31), fill=CINZA, width=4)
 
     f_por = fonte("Inter-BlackItalic.otf", 118)
     dr.text((50, base + 52), d["preco_por"], font=f_por, fill=BRANCO)

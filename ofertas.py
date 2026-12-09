@@ -160,6 +160,8 @@ def nome_curto(nome):
 
 
 def bullets(it):
+    if it.get("bullets"):  # ofertas manuais: tópicos escritos pelo Clayton
+        return it["bullets"][:2]
     b = []
     if it.get("oferta_ate"):
         b.append("Oferta da loja até " + datetime.fromtimestamp(it["oferta_ate"], BRT).strftime("%d/%m às %Hh"))
@@ -175,7 +177,7 @@ def montar_post(it, cfg, hora):
     sit = situacao_historico(it)
     de, por = it["de"], it["preco"]
     pct = round(100 * (1 - por / de)) if de > por * 1.01 else 0
-    pix = " no Pix" if it.get("parcelas") else ""
+    pix = " no Pix" if it.get("parcelas") and it.get("pix", True) else ""
     linha_preco = f"De ~{brl(de)}~ por *{brl(por)}*{pix} ({pct}% OFF)" if pct else f"Por *{brl(por)}*{pix}"
     b = bullets(it)
     L = []

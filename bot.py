@@ -69,9 +69,17 @@ def enfileirar(cfg):
         if k in na_fila:
             continue
         ant = enviados.get(k)
-        if ant and datetime.fromisoformat(ant["quando"]) > limite and (p is None or ant["preco"] is None or p >= ant["preco"]):
+        manual = os.path.basename(os.path.dirname(txt)).endswith("_manual")
+        if manual and ant and datetime.fromisoformat(ant["quando"]) >= criado:
+            continue  # essa oferta manual já foi postada
+        if not manual and ant and datetime.fromisoformat(ant["quando"]) > limite and (p is None or ant["preco"] is None or p >= ant["preco"]):
             continue  # já postado na semana por preço igual ou menor
-        fila.append({"chave": k, "preco": p, "legenda": legenda, "imagem": os.path.relpath(png, PASTA), "criado": criado.isoformat()})
+        item = {"chave": k, "preco": p, "legenda": legenda, "imagem": os.path.relpath(png, PASTA), "criado": criado.isoformat()}
+        if manual:  # oferta mandada pelo Clayton fura a fila (depois das outras manuais)
+            item["manual"] = True
+            fila.insert(sum(1 for i in fila if i.get("manual")), item)
+        else:
+            fila.append(item)
         na_fila.add(k)
         novos += 1
     salvar("fila.json", fila)
@@ -216,15 +224,24 @@ def main():
     elif cmd == "ciclo":
         # ciclo M: durante M minutos, publica 1 oferta e espera pausa_min (aleatório) até a próxima
         fim = time.time() + float(sys.argv[2] if len(sys.argv) > 2 else 50) * 60
-        salvar_cmd = os.environ.get("BOT_SALVAR_CMD")
+        # BOT_RECEBER_CMD: comando que lê as ofertas manuais do Telegram (manual.py); roda a cada volta
+        salvar_cmd, receber_cmd = os.environ.get("BOT_SALVAR_CMD"), os.environ.get("BOT_RECEBER_CMD")
         while time.time() < fim:
+            if receber_cmd:
+                os.system(receber_cmd)
+                enfileirar(cfg)
             antes = len(ler("enviados.json", {}))
             enviar(cfg)
             if salvar_cmd and len(ler("enviados.json", {})) != antes:
                 os.system(salvar_cmd)
             if not ler("fila.json", []):
-                print("Fila vazia, encerrando o ciclo."); break
-            espera = random.uniform(*cfg.get("pausa_min", [5, 8])) * 60
+                if not receber_cmd:
+                    print("Fila vazia, encerrando o ciclo."); break
+                espera = 60  # fila vazia: continua de olho em ofertas manuais
+            elif ler("fila.json", [])[0].get("manual"):
+                espera = 60  # oferta manual na frente: sai assim que passar o intervalo mínimo
+            else:
+                espera = random.uniform(*cfg.get("pausa_min", [5, 8])) * 60
             if time.time() + espera >= fim:
                 break
             time.sleep(espera)
