@@ -1,0 +1,61 @@
+{
+ "quando": 1798924451,
+ "cupons": {
+  "HYPERX10": {
+   "titulo": "10% OFF em produtos HyperX selecionados usando o cupom HYPERX10 aproveite a oferta especial por tempo limitado",
+   "termos": "..",
+   "fim": "2027-01-04T13:00:00+00:00",
+   "exclusivo": false,
+   "url": "https://www.kabum.com.br/promocao/CP1HYPERX10"
+  },
+  "JBL25": {
+   "titulo": "25% OFF em produtos JBL. Oferta válida até o fim do mês!",
+   "termos": "..",
+   "fim": "2027-09-26T02:59:59+00:00",
+   "exclusivo": false,
+   "url": "https://www.kabum.com.br/promocao/CP3PJBL25OFF"
+  },
+  "ASROCK100": {
+   "titulo": "R$100 de desconto em produtos ASRock. Aproveite!",
+   "termos": "..",
+   "fim": "2027-09-26T02:59:59+00:00",
+   "exclusivo": false,
+   "url": "https://www.kabum.com.br/promocao/CP1SACY15"
+  },
+  "SACY15": {
+   "titulo": "15% OFF em produtos da Sacy. Promoção relâmpago!",
+   "termos": "..",
+   "fim": "2027-09-26T02:59:59+00:00",
+   "exclusivo": false,
+   "url": "https://www.kabum.com.br/promocao/CP1SACY15"
+  },
+  "VGA8": {
+   "titulo": "8% de desconto exclusivo em produtos de VGA. Só hoje!",
+   "termos": "..",
+   "fim": "2027-09-26T02:59:59+00:00",
+   "exclusivo": false,
+   "url": "https://www.kabum.com.br/promocao/CP1CAPCOM10"
+  },
+  "DISC50": {
+   "titulo": "R$50 OFF em itens da promoção. Válido até 20/09!",
+   "termos": "..",
+   "fim": "2027-09-26T02:59:59+00:00",
+   "exclusivo": false,
+   "url": "https://www.kabum.com.br/promocao/CP1CAPCOM10"
+  },
+  "50YOTEI": {
+   "titulo": "R$50 de desconto em produtos selecionados. Não perca!",
+   "termos": "..",
+   "fim": "2027-09-26T02:59:59+00:00",
+   "exclusivo": false,
+   "url": "https://www.kabum.com.br/promocao/CP1CAPCOM10"
+  },
+  "PLAYNINJA10": {
+   "titulo": "10% de desconto em itens da linha PlayNinja. Oferta por tempo limitado!",
+   "termos": "..",
+   "fim": "2027-09-26T02:59:59+00:00",
+   "exclusivo": false,
+   "url": "https://www.kabum.com.br/promocao/CP1CAPCOM10"
+  }
+ }
+}

@@ -1,0 +1,138 @@
+{
+  "awin_affid": "3182034",
+  "awin_kabum_mid": "17729",
+  "amazon_tag": "",
+  "max_ofertas_mensagem": 60,
+  "buscas_kabum": {
+    "Jogos PS5": "jogo ps5",
+    "Jogos PS4": "jogo ps4",
+    "Jogos Nintendo Switch": "jogo nintendo switch",
+    "Consoles PlayStation": "console playstation 5",
+    "Consoles Nintendo": "console nintendo switch",
+    "Controles PlayStation": "controle dualsense",
+    "Controles Nintendo": "controle nintendo switch",
+    "Gift Cards": "gift card"
+  },
+  "departamentos_kabum": ["gamer/playstation", "gamer/nintendo", "gamer/xbox"],
+  "paginas_extras_kabum": 2,
+  "categorias_validas": [
+    "Games/Playstation",
+    "Games/Nintendo",
+    "Games/Xbox",
+    "Gift Card/Cartão Presente/Games/PlayStation",
+    "Gift Card/Cartão Presente/Games/Nintendo",
+    "Gift Card/Cartão Presente/Games/XBOX"
+  ],
+  "excluir_palavras": [
+    "capa",
+    "pelicula",
+    "película",
+    "case",
+    "analogico",
+    "analógico",
+    "grip",
+    "suporte",
+    "cabo",
+    "bolsa",
+    "skin",
+    "adesivo",
+    "usado",
+    "recondicionado"
+  ],
+  "convite": "",
+  "_ajuda": {
+    "awin_affid": "seu ID de publisher na Awin (aparece no painel depois de aprovado)",
+    "reserva_desconto_pct": "(em selecao) com o canal parado e nada novo, também pode sair produto vendido pela KaBuM com esse % de desconto da loja e no menor preço dos últimos 30 dias (0 = desliga)",
+    "paginas_extras_kabum": "páginas a mais de cada departamento da KaBuM por coleta, em rodízio (0 = desliga)",
+    "mercado": "(em selecao) mercado_pct = com o canal parado, também sai jogo pelo menos esse % mais barato que em todos os outros vendedores (0 = desliga)",
+    "headsets": "headsets vendidos pela KaBuM que funcionam no PlayStation ou no Switch: desconto mínimo da loja, máximo por dia e minutos entre um e outro (ativo: false = desliga)",
+    "amazon_tag": "sua tag de afiliado Amazon, ex.: seunome-20",
+    "convite": "link de convite do grupo",
+    "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
+    "historico_min_dias": "dias de acompanhamento de um produto antes de usar o selo MENOR PREÇO HISTÓRICO (antes disso, só BAIXOU DE PREÇO quando o preço cai)",
+    "selecao": "o que vale postar: desconto_real_pct = % mínimo abaixo do preço normal (mediana dos últimos 30 dias do histórico) por tipo; sem_historico_pct = % mínimo do desconto da loja para produto novo no histórico; já postada só volta se cair mais queda_para_repetir_pct, ou se subiu e caiu de novo depois de dias_para_repetir; sem oferta nova e com o canal parado há repetir_parado_min minutos (0 = desliga), volta a melhor oferta ainda válida postada há mais de repetir_apos_horas",
+    "cupons": "so_autorizados: true = só divulga cupom da KaBuM que está na lista da Awin e na validade (precisa do segredo AWIN_TOKEN; sem ele, nenhum cupom é usado); os outros produtos são avaliados pelo preço sem cupom",
+    "shopee.cupons": "cupons públicos da página oficial de cupons da Shopee (oficial: true = só loja oficial; ate = último dia, obrigatório); a API não informa se ainda há unidades, por isso a legenda diz 'se ele ainda estiver disponível'",
+    "shopee.cupons_url": "lista atualizada 2x por dia na branch cupons; se abrir, vale no lugar de shopee.cupons",
+    "shopee.lojas_inteiras": "lojas oficiais (Shopee Mall) lidas por completo, algumas páginas por coleta; id = shopId da API",
+    "shopee": "buscas na API de afiliados da Shopee; lojas: 1 = Shopee Mall (oficial), 2 = Indicada, 4 = Indicada+ (use [1] para só lojas oficiais); credenciais nos segredos SHOPEE_APP_ID e SHOPEE_SECRET",
+    "mercadolivre": "mais vendidos de Games pela API oficial; matt_word e matt_tool: gere um link no painel de afiliados do Mercado Livre, abra e copie esses valores da URL final (vazios = ML só entra no histórico, sem postar); credenciais nos segredos ML_CLIENT_ID e ML_CLIENT_SECRET"
+  },
+  "max_por_grupo": 15,
+  "historico_min_dias": 60,
+  "selecao": {
+    "desconto_real_pct": {"Jogos": 15, "Controles": 15, "Consoles": 8, "Gift": 5},
+    "sem_historico_pct": 30,
+    "queda_para_repetir_pct": 5,
+    "dias_para_repetir": 7,
+    "repetir_parado_min": 120,
+    "repetir_apos_horas": 168,
+    "reserva_desconto_pct": 20,
+    "mercado_pct": 15,
+    "mercado_controles_pct": 10,
+    "mercado_max_vezes": 1.5,
+    "candidatas_min": 180,
+    "excluir_palavras": ["carregador", "charging", "dock", "câmera", "camera"]
+  },
+  "cupons": {
+    "ativo": true,
+    "so_autorizados": true
+  },
+  "headsets": {
+    "ativo": true,
+    "desconto_pct": 30,
+    "max_por_dia": 3,
+    "intervalo_min": 300
+  },
+  "shopee": {
+    "ativo": true,
+    "buscas": {
+      "Jogos PS5": "jogo ps5 midia fisica",
+      "Jogos PS4": "jogo ps4 midia fisica",
+      "Jogos Nintendo Switch": "jogo nintendo switch midia fisica",
+      "Consoles PlayStation": "console playstation 5",
+      "Consoles Nintendo": "console nintendo switch",
+      "Controles PlayStation": "controle dualsense",
+      "Controles Nintendo": "controle nintendo switch joy-con pro controller",
+      "Controles Xbox": "controle xbox sem fio",
+      "Consoles Xbox": "console xbox series",
+      "Jogos Xbox": "jogo xbox midia fisica"
+    },
+    "buscas_extras": {
+      "Jogos PS5": ["god of war ps5", "spider-man ps5", "resident evil ps5", "assassins creed ps5", "elden ring ps5",
+        "ea sports fc ps5", "call of duty ps5", "mortal kombat ps5", "dragon ball ps5", "naruto ps5", "red dead ps5",
+        "gta ps5", "sonic ps5", "lego ps5", "cyberpunk ps5", "final fantasy ps5", "horizon ps5"],
+      "Jogos PS4": ["god of war ps4", "spider-man ps4", "resident evil ps4", "assassins creed ps4", "call of duty ps4",
+        "mortal kombat ps4", "dragon ball ps4", "ea sports fc ps4"],
+      "Jogos Nintendo Switch": ["zelda nintendo switch", "mario nintendo switch", "pokemon nintendo switch",
+        "kirby nintendo switch", "donkey kong nintendo switch", "metroid nintendo switch", "mario kart nintendo switch"]
+    },
+    "extras_por_coleta": 2,
+    "buscas_por_coleta": 7,
+    "lojas_inteiras": [
+      {"id": 594422693, "nome": "Gamer Hut"}
+    ],
+    "paginas_loja_por_coleta": 3,
+    "cupons": [
+      {"reais": 35, "minimo": 259, "oficial": true, "ate": "2027-01-31"}
+    ],
+    "cupons_url": "https://raw.githubusercontent.com/FSC-br-2026/gemba-bot/cupons/cupons_shopee.json",
+    "nota_minima": 4.6,
+    "vendas_minimas": 5,
+    "max_por_grupo": 8,
+    "lojas": [
+      1,
+      2,
+      4
+    ],
+    "max_ofertas": 24
+  },
+  "mercadolivre": {
+    "matt_word": "gg20260819093809281",
+    "matt_tool": "54296193",
+    "max_produtos": 150,
+    "max_categorias": 60,
+    "max_por_grupo": 4,
+    "max_ofertas": 12
+  }
+}
