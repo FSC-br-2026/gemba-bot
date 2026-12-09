@@ -1,0 +1,74 @@
+{
+  "awin_affid": "3182034",
+  "awin_kabum_mid": "17729",
+  "amazon_tag": "",
+  "max_ofertas_mensagem": 60,
+  "desconto_minimo_pct": 10,
+  "buscas_kabum": {
+    "Jogos PS5": "jogo ps5",
+    "Jogos PS4": "jogo ps4",
+    "Jogos Nintendo Switch": "jogo nintendo switch",
+    "Consoles PlayStation": "console playstation 5",
+    "Consoles Nintendo": "console nintendo switch",
+    "Controles PlayStation": "controle dualsense",
+    "Controles Nintendo": "controle nintendo switch",
+    "Gift Cards": "gift card"
+  },
+  "categorias_validas": [
+    "Games/Playstation",
+    "Games/Nintendo",
+    "Gift Card/Cartão Presente/Games/PlayStation",
+    "Gift Card/Cartão Presente/Games/Nintendo"
+  ],
+  "excluir_palavras": [
+    "xbox",
+    "capa",
+    "pelicula",
+    "película",
+    "case",
+    "analogico",
+    "analógico",
+    "grip",
+    "suporte",
+    "cabo",
+    "bolsa",
+    "skin",
+    "adesivo",
+    "usado",
+    "recondicionado"
+  ],
+  "convite": "",
+  "_ajuda": {
+    "awin_affid": "seu ID de publisher na Awin (aparece no painel depois de aprovado)",
+    "amazon_tag": "sua tag de afiliado Amazon, ex.: seunome-20",
+    "convite": "link de convite do grupo",
+    "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
+    "historico_min_dias": "dias de acompanhamento de um produto antes de usar o selo MENOR PREÇO HISTÓRICO (antes disso, só BAIXOU DE PREÇO quando o preço cai)",
+    "shopee": "buscas na API de afiliados da Shopee; lojas: 1 = Shopee Mall (oficial), 2 = Indicada, 4 = Indicada+ (use [1] para só lojas oficiais); credenciais nos segredos SHOPEE_APP_ID e SHOPEE_SECRET"
+  },
+  "max_por_grupo": 15,
+  "reprise_horas": 12,
+  "reprise_por_coleta": 3,
+  "historico_min_dias": 60,
+  "shopee": {
+    "ativo": true,
+    "buscas": {
+      "Jogos PS5": "jogo ps5 midia fisica",
+      "Jogos PS4": "jogo ps4 midia fisica",
+      "Jogos Nintendo Switch": "jogo nintendo switch midia fisica",
+      "Consoles PlayStation": "console playstation 5",
+      "Consoles Nintendo": "console nintendo switch",
+      "Controles PlayStation": "controle dualsense",
+      "Controles Nintendo": "controle nintendo switch joy-con pro controller"
+    },
+    "nota_minima": 4.6,
+    "vendas_minimas": 5,
+    "max_por_grupo": 8,
+    "lojas": [
+      1,
+      2,
+      4
+    ],
+    "max_ofertas": 24
+  }
+}
