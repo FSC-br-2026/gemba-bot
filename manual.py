@@ -4,7 +4,7 @@
 Como mandar: no Telegram, abra a conversa com o bot e envie (de preferência com a foto/print do produto,
 e o texto na legenda da foto):
 
-    https://amzn.to/xxxxxx
+    https://link.amazon/xxxxxx
     Controle DualSense Midnight Black
     de 499 por 379,90
     10x de 37,99           (opcional)
@@ -28,9 +28,9 @@ ADMIN = os.environ.get("TELEGRAM_ADMIN_ID", "").strip()
 API = f"https://api.telegram.org/bot{TOKEN}"
 
 AJUDA = ("Mande a oferta assim (com a foto do produto, e o texto na legenda):\n\n"
-         "https://amzn.to/xxxxxx\nNome do produto\nde 499 por 379,90\n10x de 37,99 (opcional)\n"
+         "https://link.amazon/xxxxxx\nNome do produto\nde 499 por 379,90\n10x de 37,99 (opcional)\n"
          "Cupom ou observação (opcional, até 2 linhas)\n\n"
-         "Use o link do SiteStripe (amzn.to), que já leva a sua tag.")
+         "Use o link curto do SiteStripe (link.amazon ou amzn.to), que já leva a sua tag.")
 
 
 def tg(metodo, **params):
@@ -62,7 +62,7 @@ NUM = r"(?:R\$\s*)?(\d[\d.]*(?:,\d{1,2})?)"
 
 def loja_do_link(url):
     h = urllib.parse.urlparse(url).netloc.lower()
-    if "amzn." in h or "amazon." in h:
+    if "amzn." in h or "amazon" in h or "amzlinks." in h or h == "a.co":
         return "Amazon"
     if "kabum" in h:
         return "KaBuM!"
@@ -73,10 +73,18 @@ def loja_do_link(url):
     return h.replace("www.", "").split(".")[0].capitalize()
 
 
+CURTOS_AMAZON = ("amzn.to", "link.amazon", "amzlinks.in", "a.co")  # links curtos do SiteStripe: já levam a tag
+
+
+def link_curto_amazon(url):
+    h = urllib.parse.urlparse(url).netloc.lower().removeprefix("www.")
+    return h in CURTOS_AMAZON
+
+
 def ajustar_link(url, cfg):
-    """Amazon: mantém amzn.to (link do SiteStripe) e põe a tag em links longos. Nada de encurtador de terceiros."""
+    """Amazon: mantém o link curto do SiteStripe e põe a tag em links longos. Nada de encurtador de terceiros."""
     p = urllib.parse.urlparse(url)
-    if "amazon." in p.netloc:
+    if "amazon." in p.netloc and not link_curto_amazon(url):
         q = dict(urllib.parse.parse_qsl(p.query))
         if cfg.get("amazon_tag") and not q.get("tag"):
             q["tag"] = cfg["amazon_tag"]
@@ -185,7 +193,7 @@ def main():
     hist = O.ler_json("historico.json", {})
     offset = estado.get("tg_offset", 0)
     r = tg("getUpdates", offset=offset, timeout=0, allowed_updates=["message"])
-    novas = 0
+    novas, ja_avisados = 0, set()
     for u in r.get("result", []):
         offset = max(offset, u["update_id"] + 1)
         msg = u.get("message")
@@ -193,6 +201,9 @@ def main():
             continue
         uid, chat = str(msg["from"]["id"]), msg["chat"]["id"]
         if not ADMIN:
+            if uid in ja_avisados:
+                continue
+            ja_avisados.add(uid)
             responder(chat, f"Seu id do Telegram é {uid}. Cadastre esse número no segredo TELEGRAM_ADMIN_ID do GitHub "
                             "para o bot aceitar suas ofertas.")
             continue
@@ -202,11 +213,20 @@ def main():
         if texto.strip().lower() in ("/start", "/ajuda", "ajuda"):
             responder(chat, AJUDA); continue
         d = interpretar(texto)
-        falta = [n for n, v in (("link", d["url"]), ("nome", d["nome"]), ("preço (ex.: de 499 por 379,90)", d["por"])) if not v]
+        if not d["url"]:  # "oi", perguntas etc.: manda o modelo uma vez só
+            if uid not in ja_avisados:
+                ja_avisados.add(uid)
+                responder(chat, f"Oi! Seu id é {uid}.\n\n" + AJUDA)
+            continue
+        falta = [n for n, v in (("o link", d["url"]), ("o nome do produto numa linha", d["nome"]),
+                                 ("o preço (ex.: de 499 por 379,90)", d["por"])) if not v]
         if falta:
-            responder(chat, "Não entendi: faltou " + ", ".join(falta) + ".\n\n" + AJUDA); continue
-        if loja_do_link(d["url"]) == "Amazon" and "amzn.to" not in d["url"] and "tag=" not in d["url"] and not cfg.get("amazon_tag"):
-            responder(chat, "Esse link da Amazon está sem a sua tag de associado. Mande o link do SiteStripe (amzn.to)."); continue
+            dica = ("\n(A prévia do link que o Telegram mostra eu não consigo ler, então escreva o nome.)"
+                    if not d["nome"] else "")
+            responder(chat, "Quase! Faltou " + " e ".join(falta) + "." + dica + "\n\n" + AJUDA); continue
+        if (loja_do_link(d["url"]) == "Amazon" and not link_curto_amazon(d["url"]) and "tag=" not in d["url"]
+                and not cfg.get("amazon_tag")):
+            responder(chat, "Esse link da Amazon está sem a sua tag de associado. Mande o link do SiteStripe (botão 'Obter link')."); continue
         try:
             it, sit, com_foto = criar_post(msg, d, cfg, hist)
         except Exception as e:  # noqa
