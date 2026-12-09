@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Coleta ofertas de games, atualiza o histórico de preços e gera a mensagem do grupo.
+
+Uso:  python3 -I ofertas.py [pasta]   (padrão: a pasta deste arquivo)
+Saídas na pasta: historico.json, ofertas_hoje.json, mensagem_AAAA-MM-DD.txt
+Lojas: KaBuM (pronto). Amazon e Shopee entram quando houver credenciais de API.
+"""
+import json, os, re, sys, time, urllib.parse, urllib.request
+from datetime import datetime, timezone, timedelta
+
+BRT = timezone(timedelta(hours=-3))
+PASTA = sys.argv[1] if len(sys.argv) > 1 else __file__.rsplit("/", 1)[0]
+HOJE = datetime.now(BRT).strftime("%Y-%m-%d")
+
+
+def ler_json(nome, padrao):
+    try:
+        with open(f"{PASTA}/{nome}", encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return padrao
+
+
+def salvar_json(nome, dados):
+    with open(f"{PASTA}/{nome}", "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False, indent=1)
+
+
+def brl(v):
+    t = f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return "R$ " + (t[:-3] if t.endswith(",00") else t)
+
+
+MESES = "jan fev mar abr mai jun jul ago set out nov dez".split()
+
+
+def mes_ano(data):
+    d = datetime.strptime(data, "%Y-%m-%d")
+    return f"{MESES[d.month - 1]}/{d.year}"
+
+
+# ---------------- KaBuM ----------------
+def kabum_busca(termo, paginas=2):
+    itens = []
+    for pg in range(1, paginas + 1):
+        url = ("https://www.kabum.com.br/busca/" + urllib.parse.quote(termo.replace(" ", "-"))
+               + f"?page_number={pg}&page_size=100")
+        try:
+            html = urllib.request.urlopen(url, timeout=30).read().decode("utf-8", "replace")
+        except Exception as e:  # noqa
+            print(f"[kabum] falha em {termo!r} p{pg}: {e}", file=sys.stderr)
+            break
+        m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
+        if not m:
+            break
+        pp = json.loads(m.group(1))["props"]["pageProps"]["data"]
+        if isinstance(pp, str):
+            pp = json.loads(pp)
+        dados = (pp.get("catalogServer") or {}).get("data") or []
+        itens += dados
+        if len(dados) < 100:
+            break
+        time.sleep(2)
+    return itens
+
+
+def kabum_normalizar(p, agora_ts):
+    preco = p.get("priceWithDiscount") or p.get("price")
+    oferta = p.get("offer") or {}
+    fim = None
+    if oferta and oferta.get("startsAt", 0) <= agora_ts <= oferta.get("endsAt", 0):
+        preco = oferta.get("priceWithDiscount") or oferta.get("price") or preco
+        fim = oferta.get("endsAt")
+    de = max(p.get("price") or 0, p.get("oldPrice") or 0)
+    return {
+        "id": f"kabum:{p['code']}",
+        "loja": "KaBuM!",
+        "nome": re.sub(r"\s+", " ", p["name"]).strip(),
+        "categoria": p.get("category", ""),
+        "preco": round(float(preco), 2),
+        "de": round(float(de), 2),
+        "url": f"https://www.kabum.com.br/produto/{p['code']}/{p.get('friendlyName', '')}",
+        "imagem": p.get("image", ""),
+        "oferta_ate": fim,
+        "disponivel": bool(p.get("available")),
+        "vendedor": p.get("sellerName", ""),
+        "parcelas": p.get("maxInstallment") or "",
+    }
+
+
+def link_afiliado(item, cfg):
+    if item["loja"] == "KaBuM" and cfg.get("awin_affid"):
+        return ("https://www.awin1.com/cread.php?awinmid=" + cfg["awin_kabum_mid"]
+                + "&awinaffid=" + cfg["awin_affid"] + "&ued=" + urllib.parse.quote(item["url"], safe=""))
+    return item["url"]
+
+
+def valido(item, cfg):
+    nome = item["nome"].lower()
+    if any(w in nome for w in cfg["excluir_palavras"]):
+        return False
+    if not item["disponivel"] or item["preco"] <= 0:
+        return False
+    return any(c.lower() in item["categoria"].lower() for c in cfg["categorias_validas"])
+
+
+# ---------------- Histórico ----------------
+def atualizar_historico(hist, item):
+    h = hist.setdefault(item["id"], {
+        "nome": item["nome"], "loja": item["loja"], "url": item["url"],
+        "primeiro_visto": HOJE, "min_preco": item["preco"], "min_data": HOJE, "precos": {},
+    })
+    anterior_min, anterior_data = h["min_preco"], h["min_data"]
+    h["nome"], h["url"] = item["nome"], item["url"]
+    h["precos"][HOJE] = min(item["preco"], h["precos"].get(HOJE, 1e12))
+    if item["preco"] < h["min_preco"]:
+        h["min_preco"], h["min_data"] = item["preco"], HOJE
+    dias = len(h["precos"])
+    item["hist_dias"] = dias
+    item["hist_desde"] = h["primeiro_visto"]
+    item["hist_min_anterior"] = anterior_min if dias > 1 else None
+    item["hist_min_data_anterior"] = anterior_data if dias > 1 else None
+    item["no_menor_preco"] = dias > 1 and item["preco"] <= anterior_min
+    return item
+
+
+SELOS = {"Jogos": "[Mídia Física]", "Consoles": "[Console]", "Controles": "[Controle]", "Gift": "[Gift Card]"}
+
+
+def selo_formato(it):
+    """Pelo nome do produto (a categoria da KaBuM às vezes vem errada), com o grupo da busca como reserva."""
+    n = it["nome"].lower()
+    if "gift card" in n or "cartão presente" in n or "gift" in it["categoria"].lower():
+        return "[Gift Card]"
+    if n.startswith("controle") or "joy-con" in n or "dualsense" in n and not n.startswith("console"):
+        return "[Controle]"
+    if n.startswith("console") or n.startswith("playstation 5") or n.startswith("nintendo switch 2 "):
+        return "[Console]"
+    if n.startswith(("jogo", "game")):
+        return "[Mídia Física]"
+    return next((v for k, v in SELOS.items() if it["grupo"].startswith(k)), "[Mídia Física]")
+
+
+def situacao_historico(it):
+    """'minimo', 'perto' (até 5% acima) ou None."""
+    m = it["hist_min_anterior"]
+    if not m:
+        return None
+    if it["preco"] <= m:
+        return "minimo"
+    if it["preco"] <= m * 1.05:
+        return "perto"
+    return None
+
+
+def nome_curto(nome):
+    n = re.sub(r"\s+-\s+[A-Z0-9-]{6,}$", "", nome)          # remove código do fim
+    n = re.sub(r"^(Jogo|Game)\s+", "", n, flags=re.I)
+    return n[:80]
+
+
+def bullets(it):
+    b = []
+    if it.get("oferta_ate"):
+        b.append("Oferta da loja até " + datetime.fromtimestamp(it["oferta_ate"], BRT).strftime("%d/%m às %Hh"))
+    vend = (it.get("vendedor") or "").strip()
+    if vend.lower().startswith("kabum"):
+        b.append("Vendido e entregue pelo KaBuM!")
+    elif vend:
+        b.append(f"Vendido por {vend} (parceiro): confira a reputação")
+    return b[:2]
+
+
+def montar_post(it, cfg, hora):
+    sit = situacao_historico(it)
+    de, por = it["de"], it["preco"]
+    pct = round(100 * (1 - por / de)) if de > por * 1.01 else 0
+    pix = " no Pix" if it.get("parcelas") else ""
+    linha_preco = f"De ~{brl(de)}~ por *{brl(por)}*{pix} ({pct}% OFF)" if pct else f"Por *{brl(por)}*{pix}"
+    b = bullets(it)
+    L = []
+    if sit == "minimo":
+        L += ["🏆 *MENOR PREÇO HISTÓRICO*", f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']}"]
+    elif sit == "perto":
+        L += ["📉 _PERTO DO MÍNIMO_", f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']}"]
+    else:
+        emoji = "💳" if "Gift" in selo_formato(it) else "🎮"
+        L += [f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']} {emoji}"]
+    L += ["", linha_preco]
+    if it.get("parcelas"):
+        L.append(f"ou {it['parcelas']} sem juros")
+    if sit == "minimo":
+        if por < it["hist_min_anterior"]:
+            L.append(f"📉 O menor preço até hoje era {brl(it['hist_min_anterior'])} em {mes_ano(it['hist_min_data_anterior'])}.")
+        else:
+            L.append(f"📉 Empata com o menor preço já registrado ({mes_ano(it['hist_min_data_anterior'])}).")
+    elif sit == "perto":
+        L.append(f"Menor preço registrado: {brl(it['hist_min_anterior'])} em {mes_ano(it['hist_min_data_anterior'])}.")
+    L += [f"- {x}" for x in b]
+    L += ["", f"🛒 {it.get('link_curto') or link_afiliado(it, cfg)}", f"_Preço visto às {hora}, pode mudar a qualquer momento._"]
+    if cfg.get("convite"):
+        L += ["", f"Chama a galera: {cfg['convite']}"]
+    return "\n".join(L)
+
+
+def montar_mensagem(ofertas, cfg):
+    hora = datetime.now(BRT).strftime("%Hh%M")
+    sep = "\n\n────────── próximo post ──────────\n\n"
+    return sep.join(montar_post(it, cfg, hora) for it in ofertas)
+
+
+def encurtar(url):
+    try:
+        req = urllib.request.Request("https://is.gd/create.php?format=simple&url="
+                                     + urllib.parse.quote(url, safe=""), headers={"User-Agent": "ofertas-games/1.0"})
+        r = urllib.request.urlopen(req, timeout=20).read().decode().strip()
+        time.sleep(1)
+        return r if r.startswith("https://is.gd/") else url
+    except Exception as e:  # noqa
+        print(f"[is.gd] falhou: {e}", file=sys.stderr)
+        return url
+
+
+def slug(txt):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", txt).encode("ascii", "ignore").decode().lower()
+    t = re.sub(r"[^a-z0-9]+", "-", t).strip("-")
+    return t[:40].rstrip("-")
+
+
+def gerar_posts(final, cfg):
+    """Para cada oferta: link curto, foto, arte (gerar_arte.py) e legenda em posts/<data>[_tarde]/."""
+    import subprocess
+    base = cfg.get("pasta_posts") or os.path.join(PASTA, "posts")
+    pasta = f"{base}/{HOJE}_{datetime.now(BRT).strftime('%Hh%M')}"  # uma pasta por coleta
+    os.makedirs(pasta, exist_ok=True)
+    hora = datetime.now(BRT).strftime("%Hh%M")
+    for n, it in enumerate(final, 1):
+        it["link_curto"] = encurtar(link_afiliado(it, cfg))
+        nome = f"{pasta}/{n:02d}-{slug(nome_curto(it['nome']))}"
+        foto = nome + ".jpg"
+        try:
+            with open(foto, "wb") as f:
+                f.write(urllib.request.urlopen(it["imagem"], timeout=30).read())
+        except Exception as e:  # noqa
+            print(f"[foto] {it['id']}: {e}", file=sys.stderr)
+            foto = ""
+        de, por = it["de"], it["preco"]
+        pct = round(100 * (1 - por / de)) if de > por * 1.01 else 0
+        sit = situacao_historico(it)
+        dados = {
+            "foto": foto, "selo": selo_formato(it).strip("[]").upper(),
+            "preco_de": brl(de) if pct else "", "preco_por": brl(por),
+            "desconto": f"{pct}%" if pct else "",
+            "condicao": "à vista no Pix" if it.get("parcelas") else "",
+            "parcelas": f"ou {it['parcelas']} sem juros" if it.get("parcelas") else "",
+            "loja": it["loja"], "historico": {"minimo": "menor", "perto": "perto"}.get(sit, ""),
+        }
+        with open(nome + ".json", "w", encoding="utf-8") as f:
+            json.dump(dados, f, ensure_ascii=False)
+        with open(nome + ".txt", "w", encoding="utf-8") as f:
+            f.write(montar_post(it, cfg, hora))
+        if foto:
+            r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "gerar_arte.py"), nome + ".json", nome + ".png"],
+                               capture_output=True, text=True)
+            if r.returncode:
+                print(f"[arte] {it['id']}: {r.stderr[-300:]}", file=sys.stderr)
+    return pasta
+
+
+def main():
+    cfg = ler_json("config.json", {})
+    hist = ler_json("historico.json", {})
+    agora = int(time.time())
+    vistos = {}
+    for grupo, termo in cfg["buscas_kabum"].items():
+        for p in kabum_busca(termo):
+            it = kabum_normalizar(p, agora)
+            it["grupo"] = grupo
+            if valido(it, cfg) and it["id"] not in vistos:
+                vistos[it["id"]] = it
+        time.sleep(2)
+    itens = [atualizar_historico(hist, it) for it in vistos.values()]
+    salvar_json("historico.json", hist)
+
+    def desconto(it):
+        return 100 * (1 - it["preco"] / it["de"]) if it["de"] > 0 else 0
+
+    for it in itens:
+        it["situacao"] = situacao_historico(it)
+    boas = [it for it in itens if desconto(it) >= cfg["desconto_minimo_pct"] or it["situacao"] == "minimo"]
+    boas.sort(key=lambda it: (it["situacao"] == "minimo", it["situacao"] == "perto", desconto(it)), reverse=True)
+    # no máximo 3 por grupo para variar a mensagem
+    por_grupo, final = {}, []
+    for it in boas:
+        if por_grupo.get(it["grupo"], 0) < 3:
+            final.append(it)
+            por_grupo[it["grupo"]] = por_grupo.get(it["grupo"], 0) + 1
+        if len(final) >= cfg["max_ofertas_mensagem"]:
+            break
+    pasta_posts = gerar_posts(final, cfg) if cfg.get("gerar_artes", True) else ""
+    salvar_json("ofertas_hoje.json", final)
+    msg = montar_mensagem(final, cfg)
+    with open(f"{PASTA}/mensagem_{HOJE}.txt", "w", encoding="utf-8") as f:
+        f.write(msg)
+    n_min = sum(1 for it in itens if it["situacao"] == "minimo")
+    print(f"{len(itens)} produtos monitorados, {len(boas)} boas ofertas, {n_min} no menor preço histórico, "
+          f"{len(final)} na mensagem. Artes e legendas em: {pasta_posts}")
+    print(msg)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,171 @@
+"""Gera a arte 1080x1080 de uma oferta no padrão Gemba Games - Ofertas.
+
+Uso:
+  python3 gerar_arte.py dados.json saida.png
+
+dados.json:
+{
+  "foto": "caminho/produto.jpg",
+  "selo": "CONTROLE",            # MÍDIA FÍSICA, GIFT CARD, CONSOLE, CONTROLE...
+  "preco_de": "R$ 499",
+  "preco_por": "R$ 371,07",
+  "desconto": "26%",
+  "condicao": "à vista no Pix",   # opcional
+  "parcelas": "ou 10x de R$ 39,90 sem juros",  # opcional
+  "loja": "KaBuM!",
+  "historico": "menor",          # "menor", "perto" ou vazio
+  "recorte": [0.23, 0, 1, 1]      # opcional: corta a foto (frações)
+}
+"""
+import json
+import os
+import sys
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+LOGO = os.path.join(AQUI, "assets", "logo_gemba.png")
+FONTES = os.path.join(AQUI, "assets", "fonts") if os.path.isdir(os.path.join(AQUI, "assets", "fonts")) else "/usr/share/fonts/opentype/inter/"
+
+W = H = 1080
+FUNDO = (11, 13, 36)
+ROXO = (155, 27, 255)
+ROSA = (255, 31, 180)
+LARANJA = (255, 162, 31)
+BRANCO = (255, 255, 255)
+CINZA = (169, 163, 191)
+
+
+def fonte(nome, tam):
+    return ImageFont.truetype(os.path.join(FONTES, nome), tam)
+
+
+def degrade(w, h):
+    """Degradê horizontal roxo -> rosa -> laranja."""
+    img = Image.new("RGB", (w, h))
+    px = img.load()
+    for x in range(w):
+        t = x / max(w - 1, 1)
+        if t < 0.5:
+            a, b, k = ROXO, ROSA, t / 0.5
+        else:
+            a, b, k = ROSA, LARANJA, (t - 0.5) / 0.5
+        cor = tuple(int(a[i] + (b[i] - a[i]) * k) for i in range(3))
+        for y in range(h):
+            px[x, y] = cor
+    return img
+
+
+def caixa_arredondada(w, h, r):
+    m = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), r, fill=255)
+    return m
+
+
+def logo_recortado():
+    im = Image.open(LOGO).convert("RGBA")
+    alfa = im.split()[3].point(lambda v: 255 if v > 200 else 0)
+    return im.crop(alfa.getbbox())
+
+
+def gerar(d, saida):
+    img = Image.new("RGB", (W, H), FUNDO)
+    dr = ImageDraw.Draw(img)
+
+    # Cartão do produto com borda em degradê
+    cx0, cy0, cx1, cy1 = 48, 150, W - 48, 760
+    cw, ch = cx1 - cx0, cy1 - cy0
+    borda = 8
+    glow = Image.new("RGB", (W, H), FUNDO)
+    glow.paste(degrade(cw, ch), (cx0, cy0), caixa_arredondada(cw, ch, 36))
+    glow = glow.filter(ImageFilter.GaussianBlur(18))
+    img = Image.blend(img, glow, 0.55)
+    dr = ImageDraw.Draw(img)
+    img.paste(degrade(cw, ch), (cx0, cy0), caixa_arredondada(cw, ch, 36))
+    iw, ih = cw - 2 * borda, ch - 2 * borda
+    img.paste((255, 255, 255), (cx0 + borda, cy0 + borda), caixa_arredondada(iw, ih, 30))
+
+    foto = Image.open(d["foto"]).convert("RGB")
+    if d.get("recorte"):  # [esq, topo, dir, baixo] em fração da foto
+        e, t, r, b = d["recorte"]
+        foto = foto.crop((int(e * foto.width), int(t * foto.height), int(r * foto.width), int(b * foto.height)))
+    lado = min(iw - 80, ih - 40)
+    foto.thumbnail((lado, lado), Image.LANCZOS)
+    if foto.width < lado and foto.height < lado:
+        k = lado / max(foto.size)
+        foto = foto.resize((int(foto.width * k), int(foto.height * k)), Image.LANCZOS)
+    fx = cx0 + (cw - foto.width) // 2
+    fy = cy0 + (ch - foto.height) // 2
+    img.paste(foto, (fx, fy))
+    dr = ImageDraw.Draw(img)
+
+    # Selo de formato (canto superior esquerdo do cartão)
+    f_selo = fonte("Inter-Black.otf", 28)
+    selo = d.get("selo", "").upper()
+    if selo:
+        tw = dr.textlength(selo, font=f_selo)
+        x0, y0 = cx0 + 28, cy0 + 28
+        dr.rounded_rectangle((x0, y0, x0 + tw + 40, y0 + 52), 12, fill=FUNDO)
+        dr.text((x0 + 20, y0 + 26), selo, font=f_selo, fill=BRANCO, anchor="lm")
+
+    # Selo de histórico (canto superior direito do cartão)
+    hist = d.get("historico", "")
+    if hist in ("menor", "perto"):
+        txt = "MENOR PREÇO HISTÓRICO" if hist == "menor" else "PERTO DO MÍNIMO"
+        f_h = fonte("Inter-Black.otf", 28)
+        tw = dr.textlength(txt, font=f_h)
+        x1, y0 = cx1 - 28, cy0 + 28
+        x0 = x1 - tw - 44
+        cor = LARANJA if hist == "menor" else ROXO
+        dr.rounded_rectangle((x0, y0, x1, y0 + 52), 12, fill=cor)
+        dr.text(((x0 + x1) / 2, y0 + 26), txt, font=f_h, fill=FUNDO if hist == "menor" else BRANCO, anchor="mm")
+
+    # Faixa de preço
+    base = 790
+    f_de = fonte("Inter-SemiBold.otf", 38)
+    de = "De " + d["preco_de"]
+    dr.text((56, base + 8), de, font=f_de, fill=CINZA)
+    dw = dr.textlength(de, font=f_de)
+    dr.line((56 + 50, base + 31, 56 + dw, base + 31), fill=CINZA, width=4)
+
+    f_por = fonte("Inter-BlackItalic.otf", 118)
+    dr.text((50, base + 52), d["preco_por"], font=f_por, fill=BRANCO)
+    pw = dr.textlength(d["preco_por"], font=f_por)
+
+    # Etiqueta de desconto
+    if d.get("desconto"):
+        f_off = fonte("Inter-Black.otf", 40)
+        off = d["desconto"] + " OFF"
+        ow = dr.textlength(off, font=f_off)
+        ox0 = min(50 + pw + 30, W - 48 - ow - 40)
+        dr.rounded_rectangle((ox0, base + 92, ox0 + ow + 40, base + 152), 14, fill=ROSA)
+        dr.text((ox0 + 20 + ow / 2, base + 122), off, font=f_off, fill=BRANCO, anchor="mm")
+
+    # Linha de condição + parcelas + loja
+    f_inf = fonte("Inter-Medium.otf", 30)
+    partes = [p for p in (d.get("condicao"), d.get("parcelas")) if p]
+    if partes:
+        dr.text((56, base + 200), "  ·  ".join(partes), font=f_inf, fill=CINZA)
+    f_loja = fonte("Inter-Black.otf", 34)
+    dr.text((W - 48, base + 8), d.get("loja", "").upper(), font=f_loja, fill=LARANJA, anchor="ra")
+
+    # Faixa do topo: logo + convite
+    logo = logo_recortado()
+    lh = 92
+    logo = logo.resize((int(logo.width * lh / logo.height), lh), Image.LANCZOS)
+    img.paste(logo, (48, 26), logo)
+    f_conv = fonte("Inter-Bold.otf", 26)
+    f_conv2 = fonte("Inter-Black.otf", 30)
+    dr.text((W - 48, 44), "OFERTAS DE GAMES", font=f_conv, fill=CINZA, anchor="ra")
+    dr.text((W - 48, 80), "PREÇO BOM DE VERDADE", font=f_conv2, fill=BRANCO, anchor="ra")
+
+    # Barra de degradê no rodapé
+    img.paste(degrade(W, 10), (0, H - 10))
+    img.save(saida, quality=92)
+
+
+if __name__ == "__main__":
+    with open(sys.argv[1], encoding="utf-8") as f:
+        dados = json.load(f)
+    gerar(dados, sys.argv[2])
+    print("ok", sys.argv[2])
