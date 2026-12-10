@@ -292,10 +292,10 @@ def main():
         it["situacao"] = situacao_historico(it)
     boas = [it for it in itens if desconto(it) >= cfg["desconto_minimo_pct"] or it["situacao"] == "minimo"]
     boas.sort(key=lambda it: (it["situacao"] == "minimo", it["situacao"] == "perto", desconto(it)), reverse=True)
-    # no máximo 3 por grupo para variar a mensagem
+    # no máximo max_por_grupo por categoria, para variar
     por_grupo, final = {}, []
     for it in boas:
-        if por_grupo.get(it["grupo"], 0) < 3:
+        if por_grupo.get(it["grupo"], 0) < cfg.get("max_por_grupo", 3):
             final.append(it)
             por_grupo[it["grupo"]] = por_grupo.get(it["grupo"], 0) + 1
         if len(final) >= cfg["max_ofertas_mensagem"]:

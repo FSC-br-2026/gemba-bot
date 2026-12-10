@@ -5,7 +5,7 @@
   "janela_fim": "23:30",
   "intervalo_min": 5,
   "validade_horas": 2,
-  "nao_repetir_dias": 7,
+  "nao_repetir_dias": 1,
   "telegram": {
     "ativo": true,
     "token": "",
@@ -34,7 +34,8 @@
     "whatsapp.destinos": "ids dos grupos (terminam em @g.us) ou do canal (terminam em @newsletter)",
     "intervalo_min": "minutos entre um post e outro",
     "validade_horas": "oferta mais velha que isso sai da fila sem ser postada (evita preço vencido)",
-    "pausa_min": "minutos entre um post e outro (sorteado entre os dois valores)"
+    "pausa_min": "minutos entre um post e outro (sorteado entre os dois valores)",
+    "nao_repetir_dias": "dias até poder repostar a mesma oferta (antes, só se o preço cair)"
   },
   "pausa_min": [
     5,

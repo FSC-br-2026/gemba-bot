@@ -2,7 +2,7 @@
   "awin_affid": "3182034",
   "awin_kabum_mid": "17729",
   "amazon_tag": "",
-  "max_ofertas_mensagem": 12,
+  "max_ofertas_mensagem": 40,
   "desconto_minimo_pct": 10,
   "buscas_kabum": {
     "Jogos PS5": "jogo ps5",
@@ -41,6 +41,8 @@
   "_ajuda": {
     "awin_affid": "seu ID de publisher na Awin (aparece no painel depois de aprovado)",
     "amazon_tag": "sua tag de afiliado Amazon, ex.: seunome-20",
-    "convite": "link de convite do grupo"
-  }
+    "convite": "link de convite do grupo",
+    "max_por_grupo": "máximo de ofertas por categoria em cada coleta"
+  },
+  "max_por_grupo": 8
 }

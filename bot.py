@@ -41,9 +41,10 @@ def agora():
 
 
 def chave(legenda):
-    """Identifica a oferta pelo nome em negrito + loja (1a linha da legenda)."""
-    l1 = legenda.strip().splitlines()[0].lower()
-    return re.sub(r"\W+", "-", l1).strip("-")
+    """Identifica a oferta pela linha "[Categoria] *nome* via loja" (ignora selos como MENOR PREÇO HISTÓRICO)."""
+    linhas = [l for l in legenda.strip().splitlines() if l.strip()]
+    linha = next((l for l in linhas if " via " in l), linhas[0])
+    return re.sub(r"\W+", "-", linha.lower()).strip("-")
 
 
 def preco(legenda):
@@ -54,6 +55,9 @@ def preco(legenda):
 # ---------------- fila ----------------
 def enfileirar(cfg):
     fila, enviados = ler("fila.json", []), ler("enviados.json", {})
+    # limpa chaves antigas que não identificam um produto (ex.: só o selo "menor preço histórico")
+    enviados = {k: v for k, v in enviados.items() if "-via-" in k}
+    salvar("enviados.json", enviados)
     na_fila = {i["chave"] for i in fila}
     limite = agora() - timedelta(days=cfg["nao_repetir_dias"])
     novos = 0
