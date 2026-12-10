@@ -1,8 +1,8 @@
 # Gemba Games - Ofertas (bot)
 
 Roda sozinho no GitHub Actions (repositório público = minutos ilimitados):
-- De hora em hora, das 7h às 22h (Brasília): coleta ofertas na KaBuM, atualiza o histórico de preços, gera as artes e põe na fila.
-- Em seguida, por ~50 min, publica 1 oferta a cada 5 a 8 min no canal do Telegram (das 8h às 22h40).
+- De hora em hora, das 6h às 23h30 (Brasília): coleta ofertas na KaBuM, atualiza o histórico de preços, gera as artes e põe na fila.
+- Em seguida, por ~50 min, publica 1 oferta a cada 5 a 8 min no canal do Telegram (das 6h às 23h30; pausa noturna das 23h30 às 6h).
 
 Segredos (Settings > Secrets and variables > Actions):
 - TELEGRAM_TOKEN: token do @BotFather

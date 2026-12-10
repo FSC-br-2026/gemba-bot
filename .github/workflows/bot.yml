@@ -4,8 +4,9 @@ on:
   schedule:
     # O bot se re-dispara sozinho ao fim de cada rodada (passo "Agenda a próxima rodada").
     # Estes horários só dão a partida de manhã e servem de reserva se a corrente parar.
-    - cron: "2,17,32 10 * * *"         # 7h02, 7h17, 7h32 de Brasília
-    - cron: "12 11-23,0 * * *"         # reserva, de hora em hora
+    # Pausa noturna: nada roda entre 23h30 e 6h de Brasília.
+    - cron: "2,17,32 9 * * *"          # 6h02, 6h17, 6h32 de Brasília
+    - cron: "12 10-23,0-1 * * *"       # reserva, de hora em hora (7h12 às 22h12)
   workflow_dispatch:
 
 concurrency:
@@ -21,9 +22,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 70
     steps:
+      - name: Confere o horário (ativo das 6h às 23h30 de Brasília)
+        id: h
+        run: |
+          M=$(( 10#$(TZ=America/Sao_Paulo date +%H) * 60 + 10#$(TZ=America/Sao_Paulo date +%M) ))
+          FIM=$(( 23 * 60 + 30 ))
+          if [ $M -ge 360 ] && [ $M -lt $((FIM - 10)) ]; then
+            R=$(( FIM - M - 5 )); [ $R -gt 50 ] && R=50
+            echo "ativo=true" >> "$GITHUB_OUTPUT"; echo "minutos=$R" >> "$GITHUB_OUTPUT"
+            echo "Ativo: ciclo de $R min."
+          else
+            echo "ativo=false" >> "$GITHUB_OUTPUT"; echo "Pausa noturna (23h30 às 6h): nada a fazer."
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.h.outputs.ativo == 'true'
 
       - name: Baixa os dados salvos (branch estado)
+        if: steps.h.outputs.ativo == 'true'
         run: |
           git config --global user.name "gemba-bot"
           git config --global user.email "gemba-bot@users.noreply.github.com"
@@ -31,10 +47,12 @@ jobs:
           else git worktree add --orphan -b estado dados && cp dados_iniciais/* dados/; fi
 
       - uses: actions/setup-python@v5
+        if: steps.h.outputs.ativo == 'true'
         with:
           python-version: "3.12"
 
       - name: Coleta ofertas, gera artes e põe na fila
+        if: steps.h.outputs.ativo == 'true'
         run: |
           pip install --quiet pillow
           cp config/ofertas.json dados/config.json
@@ -55,7 +73,8 @@ jobs:
           BOT_CONFIG: config/bot.json
 
       - name: Publica 1 oferta a cada 5 a 8 minutos (por ~50 min)
-        run: python3 bot.py ciclo 50
+        if: steps.h.outputs.ativo == 'true'
+        run: python3 bot.py ciclo ${{ steps.h.outputs.minutos }}
         env:
           BOT_DADOS: dados
           BOT_CONFIG: config/bot.json
@@ -66,17 +85,17 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
       - name: Salva os dados
-        if: always()
+        if: always() && steps.h.outputs.ativo == 'true'
         run: bash salvar.sh
 
-      - name: Agenda a próxima rodada (até 22h de Brasília)
-        if: always()
+      - name: Agenda a próxima rodada (até 23h20 de Brasília)
+        if: always() && steps.h.outputs.ativo == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          H=$(TZ=America/Sao_Paulo date +%H)
-          if [ "$H" -ge 7 ] && [ "$H" -lt 22 ]; then
+          M=$(( 10#$(TZ=America/Sao_Paulo date +%H) * 60 + 10#$(TZ=America/Sao_Paulo date +%M) ))
+          if [ $M -ge 360 ] && [ $M -lt $(( 23 * 60 + 20 )) ]; then
             gh workflow run bot.yml --ref main -R "$GITHUB_REPOSITORY" && echo "Próxima rodada disparada."
           else
-            echo "Fora do horário: a próxima rodada começa amanhã às 7h02."
+            echo "Fora do horário: pausa noturna, a próxima rodada começa às 6h02."
           fi

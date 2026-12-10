@@ -1,8 +1,8 @@
 {
   "modo_teste": false,
   "pasta_posts": "",
-  "janela_inicio": "08:00",
-  "janela_fim": "22:30",
+  "janela_inicio": "06:00",
+  "janela_fim": "23:30",
   "intervalo_min": 5,
   "validade_horas": 2,
   "nao_repetir_dias": 7,
