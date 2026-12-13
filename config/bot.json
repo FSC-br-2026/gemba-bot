@@ -4,7 +4,6 @@
   "janela_inicio": "06:00",
   "janela_fim": "23:30",
   "intervalo_min": 5,
-  "validade_horas": 2,
   "nao_repetir_dias": 1,
   "telegram": {
     "ativo": true,
@@ -33,12 +32,15 @@
     "whatsapp.provedor": "whapi (gerenciado, R$ 49/mês) ou evolution (instalado na sua VPS)",
     "whatsapp.destinos": "ids dos grupos (terminam em @g.us) ou do canal (terminam em @newsletter)",
     "intervalo_min": "minutos entre um post e outro",
-    "validade_horas": "oferta mais velha que isso sai da fila sem ser postada (evita preço vencido)",
     "pausa_min": "minutos entre um post e outro (sorteado entre os dois valores)",
-    "nao_repetir_dias": "dias até poder repostar a mesma oferta (antes, só se o preço cair)"
+    "nao_repetir_dias": "dias até poder repostar a mesma oferta (antes, só se o preço cair)",
+    "validade_min": "oferta mais velha que isso sai da fila sem ser postada (cupom/preço podem ter acabado)",
+    "coleta_min": "minutos entre uma coleta e outra durante a rodada"
   },
   "pausa_min": [
     5,
     8
-  ]
+  ],
+  "validade_min": 45,
+  "coleta_min": 10
 }

@@ -199,7 +199,7 @@ def montar_post(it, cfg, hora):
     elif sit == "perto":
         L.append(f"Menor preço registrado: {brl(it['hist_min_anterior'])} em {mes_ano(it['hist_min_data_anterior'])}.")
     L += [f"- {x}" for x in b]
-    L += ["", f"🛒 {it.get('link_curto') or link_afiliado(it, cfg)}", f"_Preço visto às {hora}, pode mudar a qualquer momento._"]
+    L += ["", f"🛒 {it.get('link_curto') or link_afiliado(it, cfg)}"]
     if cfg.get("convite"):
         L += ["", f"Chama a galera: {cfg['convite']}"]
     return "\n".join(L)
@@ -212,6 +212,17 @@ def montar_mensagem(ofertas, cfg):
 
 
 def encurtar(url):
+    cache = ler_json("links_curtos.json", {})
+    if url in cache:
+        return cache[url]
+    curto = _encurtar(url)
+    if curto != url:
+        cache[url] = curto
+        salvar_json("links_curtos.json", cache)
+    return curto
+
+
+def _encurtar(url):
     try:
         req = urllib.request.Request("https://is.gd/create.php?format=simple&url="
                                      + urllib.parse.quote(url, safe=""), headers={"User-Agent": "ofertas-games/1.0"})
@@ -221,6 +232,13 @@ def encurtar(url):
     except Exception as e:  # noqa
         print(f"[is.gd] falhou: {e}", file=sys.stderr)
         return url
+
+
+def chave_post(legenda):
+    """Mesma chave do bot.py: a linha "[Categoria] *nome* via loja"."""
+    linhas = [l for l in legenda.strip().splitlines() if l.strip()]
+    linha = next((l for l in linhas if " via " in l), linhas[0])
+    return re.sub(r"\W+", "-", linha.lower()).strip("-")
 
 
 def slug(txt):
@@ -237,7 +255,17 @@ def gerar_posts(final, cfg):
     pasta = f"{base}/{HOJE}_{datetime.now(BRT).strftime('%Hh%M')}"  # uma pasta por coleta
     os.makedirs(pasta, exist_ok=True)
     hora = datetime.now(BRT).strftime("%Hh%M")
-    for n, it in enumerate(final, 1):
+    fila = {i.get("chave") for i in ler_json("fila.json", [])}
+    enviados = ler_json("enviados.json", {})
+    limite = datetime.now(BRT) - timedelta(days=cfg.get("nao_repetir_dias", 1))
+    n = 0
+    for it in final:
+        k = chave_post(montar_post(it, cfg, hora))
+        ant = enviados.get(k)
+        if k in fila or (ant and datetime.fromisoformat(ant["quando"]) > limite
+                         and ant.get("preco") is not None and it["preco"] >= ant["preco"]):
+            continue  # já está na fila ou já foi postada sem baixar o preço: não gasta tempo com arte
+        n += 1
         it["link_curto"] = encurtar(link_afiliado(it, cfg))
         nome = f"{pasta}/{n:02d}-{slug(nome_curto(it['nome']))}"
         foto = nome + ".jpg"

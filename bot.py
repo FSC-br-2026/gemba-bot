@@ -59,14 +59,20 @@ def enfileirar(cfg):
     enviados = {k: v for k, v in enviados.items() if "-via-" in k}
     salvar("enviados.json", enviados)
     na_fila = {i["chave"] for i in fila}
+    criados = ler("criados.json", {})
     limite = agora() - timedelta(days=cfg["nao_repetir_dias"])
     novos = 0
     for txt in sorted(glob.glob(os.path.join(cfg["pasta_posts"], "*", "[0-9][0-9]-*.txt"))):
         png = txt[:-4] + ".png"
         if not os.path.exists(png):
             continue
-        criado = datetime.fromtimestamp(os.path.getmtime(txt), BRT)
-        if agora() - criado > timedelta(hours=cfg["validade_horas"]):
+        rel = os.path.relpath(txt, PASTA)
+        if rel not in criados:  # hora da coleta pelo nome da pasta (AAAA-MM-DD_HHhMM); senão, agora
+            m = re.match(r"(\d{4}-\d{2}-\d{2})_(\d{2})h(\d{2})", os.path.basename(os.path.dirname(txt)))
+            criados[rel] = (datetime.strptime(" ".join(m.groups()), "%Y-%m-%d %H %M").replace(tzinfo=BRT)
+                            if m else agora()).isoformat()
+        criado = datetime.fromisoformat(criados[rel])
+        if agora() - criado > timedelta(minutes=cfg.get("validade_min", cfg.get("validade_horas", 1) * 60)):
             continue
         legenda = open(txt, encoding="utf-8").read().strip()
         k, p = chave(legenda), preco(legenda)
@@ -86,6 +92,10 @@ def enfileirar(cfg):
             fila.append(item)
         na_fila.add(k)
         novos += 1
+    # manuais primeiro; depois as mais recentes (oferta fresca sai antes)
+    fila = [i for i in fila if i.get("manual")] + sorted([i for i in fila if not i.get("manual")],
+                                                          key=lambda i: i["criado"], reverse=True)
+    salvar("criados.json", {k: v for k, v in criados.items() if os.path.exists(os.path.join(PASTA, k))})
     salvar("fila.json", fila)
     print(f"{novos} oferta(s) nova(s) na fila. Total na fila: {len(fila)}.")
 
@@ -97,7 +107,7 @@ def na_janela(cfg):
 
 def enviar(cfg):
     fila, enviados, estado = ler("fila.json", []), ler("enviados.json", {}), ler("estado.json", {})
-    validade = timedelta(hours=cfg["validade_horas"])
+    validade = timedelta(minutes=cfg.get("validade_min", cfg.get("validade_horas", 1) * 60))
     vencidas = [i for i in fila if agora() - datetime.fromisoformat(i["criado"]) > validade]
     fila = [i for i in fila if i not in vencidas]
     if vencidas:
@@ -122,7 +132,12 @@ def enviar(cfg):
     salvar("fila.json", fila); salvar("enviados.json", enviados); salvar("estado.json", estado)
 
 
+def limpar_legenda(t):
+    return re.sub(r"\n?_?Preço visto às [^\n]*", "", t).rstrip()
+
+
 def publicar(cfg, item):
+    item = dict(item, legenda=limpar_legenda(item["legenda"]))
     if cfg.get("modo_teste", True):
         print("[modo teste] enviaria:", item["imagem"]); print(item["legenda"]); return True
     ok = True
@@ -226,29 +241,43 @@ def main():
                 time.sleep(cfg["intervalo_min"] * 60)
             enviar(cfg)
     elif cmd == "ciclo":
-        # ciclo M: durante M minutos, publica 1 oferta e espera pausa_min (aleatório) até a próxima
+        # ciclo M: durante M minutos publica 1 oferta a cada pausa_min (sorteado) e, em paralelo,
+        # roda BOT_COLETAR_CMD a cada coleta_min para a fila ter sempre ofertas frescas.
+        import subprocess
         fim = time.time() + float(sys.argv[2] if len(sys.argv) > 2 else 50) * 60
-        # BOT_RECEBER_CMD: comando que lê as ofertas manuais do Telegram (manual.py); roda a cada volta
-        salvar_cmd, receber_cmd = os.environ.get("BOT_SALVAR_CMD"), os.environ.get("BOT_RECEBER_CMD")
+        salvar_cmd = os.environ.get("BOT_SALVAR_CMD")
+        receber_cmd = os.environ.get("BOT_RECEBER_CMD")    # ofertas manuais pelo Telegram (manual.py)
+        coletar_cmd = os.environ.get("BOT_COLETAR_CMD")    # nova coleta de ofertas
+        coleta_seg = cfg.get("coleta_min", 10) * 60
+        prox_coleta, prox_receber, prox_post, proc = time.time() + coleta_seg, 0, 0, None
         while time.time() < fim:
-            if receber_cmd:
-                os.system(receber_cmd)
+            t = time.time()
+            if proc and proc.poll() is not None:
+                print(f"Coleta terminou (código {proc.returncode})."); proc = None
                 enfileirar(cfg)
-            antes = len(ler("enviados.json", {}))
-            enviar(cfg)
-            if salvar_cmd and len(ler("enviados.json", {})) != antes:
-                os.system(salvar_cmd)
-            if not ler("fila.json", []):
-                if not receber_cmd:
-                    print("Fila vazia, encerrando o ciclo."); break
-                espera = 60  # fila vazia: continua de olho em ofertas manuais
-            elif ler("fila.json", [])[0].get("manual"):
-                espera = 60  # oferta manual na frente: sai assim que passar o intervalo mínimo
-            else:
-                espera = random.uniform(*cfg.get("pausa_min", [5, 8])) * 60
-            if time.time() + espera >= fim:
-                break
-            time.sleep(espera)
+                if salvar_cmd:
+                    os.system(salvar_cmd)
+            if coletar_cmd and not proc and t >= prox_coleta and fim - t > 4 * 60:
+                proc = subprocess.Popen(coletar_cmd, shell=True); prox_coleta = t + coleta_seg
+            if receber_cmd and t >= prox_receber:
+                os.system(receber_cmd); enfileirar(cfg); prox_receber = t + 60
+            fila = ler("fila.json", [])
+            if fila and (t >= prox_post or fila[0].get("manual")):
+                antes = len(ler("enviados.json", {}))
+                enviar(cfg)
+                if len(ler("enviados.json", {})) != antes:
+                    if salvar_cmd:
+                        os.system(salvar_cmd)
+                    prox_post = time.time() + random.uniform(*cfg.get("pausa_min", [5, 8])) * 60
+            elif not fila and not (receber_cmd or coletar_cmd):
+                print("Fila vazia, encerrando o ciclo."); break
+            time.sleep(15)
+        if proc:
+            try:
+                proc.wait(timeout=240)
+                enfileirar(cfg)
+            except subprocess.TimeoutExpired:
+                proc.kill()
     elif cmd == "descobrir-id":
         r = http(f"https://api.telegram.org/bot{cfg['telegram']['token']}/getUpdates", b"{}", "application/json")
         for u in r.get("result", []):

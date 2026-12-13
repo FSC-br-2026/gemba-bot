@@ -55,24 +55,14 @@ jobs:
         if: steps.h.outputs.ativo == 'true'
         run: |
           pip install --quiet pillow
-          cp config/ofertas.json dados/config.json
-          python3 ofertas.py dados || echo "coleta falhou, seguindo com a fila atual"
-          python3 - <<'PY'
-          import os, shutil, datetime
-          lim = (datetime.datetime.utcnow() - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
-          base = "dados/posts"
-          for d in (os.listdir(base) if os.path.isdir(base) else []):
-              if d[:10] < lim:
-                  shutil.rmtree(os.path.join(base, d))
-          PY
-          rm -f dados/mensagem_*.txt
+          bash coletar.sh
           python3 bot.py enfileirar
           bash salvar.sh
         env:
           BOT_DADOS: dados
           BOT_CONFIG: config/bot.json
 
-      - name: Publica 1 oferta a cada 5 a 8 minutos (por ~50 min)
+      - name: Publica 1 oferta a cada 5 a 8 min e coleta de novo a cada 10 min
         if: steps.h.outputs.ativo == 'true'
         run: python3 bot.py ciclo ${{ steps.h.outputs.minutos }}
         env:
@@ -80,6 +70,7 @@ jobs:
           BOT_CONFIG: config/bot.json
           BOT_SALVAR_CMD: bash salvar.sh
           BOT_RECEBER_CMD: python3 manual.py dados
+          BOT_COLETAR_CMD: bash coletar.sh
           TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

@@ -44,5 +44,6 @@
     "convite": "link de convite do grupo",
     "max_por_grupo": "máximo de ofertas por categoria em cada coleta"
   },
-  "max_por_grupo": 8
+  "max_por_grupo": 8,
+  "nao_repetir_dias": 1
 }
