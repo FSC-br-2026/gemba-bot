@@ -2,9 +2,10 @@ name: Bot de ofertas
 
 on:
   schedule:
-    # O bot se re-dispara sozinho ao fim de cada rodada (passo "Agenda a próxima rodada").
-    # Estes horários só dão a partida de manhã e servem de reserva se a corrente parar.
-    # Pausa noturna: nada roda entre 23h30 e 6h de Brasília.
+    # O bot se re-dispara sozinho ao fim de cada rodada (passo "Agenda a próxima rodada"),
+    # inclusive de madrugada: das 23h30 às 6h a rodada só espera (não publica nada) e
+    # depois dispara a próxima, para a corrente não depender do cron do GitHub, que atrasa e pula.
+    # Estes horários são só reserva, caso a corrente pare.
     - cron: "2,17,32 9 * * *"          # 6h02, 6h17, 6h32 de Brasília
     - cron: "12 10-23,0-1 * * *"       # reserva, de hora em hora (7h12 às 22h12)
   workflow_dispatch:
@@ -20,7 +21,7 @@ permissions:
 jobs:
   rodar:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 350
     steps:
       - name: Confere o horário (ativo das 6h às 23h30 de Brasília)
         id: h
@@ -32,8 +33,15 @@ jobs:
             echo "ativo=true" >> "$GITHUB_OUTPUT"; echo "minutos=$R" >> "$GITHUB_OUTPUT"
             echo "Ativo: ciclo de $R min."
           else
-            echo "ativo=false" >> "$GITHUB_OUTPUT"; echo "Pausa noturna (23h30 às 6h): nada a fazer."
+            # Minutos até as 6h (no máximo 320, para caber no limite do job).
+            E=$(( (360 - M + 1440) % 1440 )); [ $E -gt 320 ] && E=320
+            echo "ativo=false" >> "$GITHUB_OUTPUT"; echo "espera=$E" >> "$GITHUB_OUTPUT"
+            echo "Pausa noturna (23h30 às 6h): espera $E min sem publicar e depois chama a próxima rodada."
           fi
+
+      - name: Pausa noturna (só espera, não publica)
+        if: steps.h.outputs.ativo != 'true'
+        run: sleep $(( ${{ steps.h.outputs.espera }} * 60 ))
 
       - uses: actions/checkout@v4
         if: steps.h.outputs.ativo == 'true'
@@ -64,6 +72,7 @@ jobs:
 
       - name: Publica 1 oferta a cada 5 a 8 min e coleta de novo a cada 10 min
         if: steps.h.outputs.ativo == 'true'
+        timeout-minutes: 60
         run: python3 bot.py ciclo ${{ steps.h.outputs.minutos }}
         env:
           BOT_DADOS: dados
@@ -79,14 +88,13 @@ jobs:
         if: always() && steps.h.outputs.ativo == 'true'
         run: bash salvar.sh
 
-      - name: Agenda a próxima rodada (até 23h20 de Brasília)
-        if: always() && steps.h.outputs.ativo == 'true'
+      - name: Agenda a próxima rodada (corrente contínua, inclusive na pausa noturna)
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          M=$(( 10#$(TZ=America/Sao_Paulo date +%H) * 60 + 10#$(TZ=America/Sao_Paulo date +%M) ))
-          if [ $M -ge 360 ] && [ $M -lt $(( 23 * 60 + 20 )) ]; then
-            gh workflow run bot.yml --ref main -R "$GITHUB_REPOSITORY" && echo "Próxima rodada disparada."
-          else
-            echo "Fora do horário: pausa noturna, a próxima rodada começa às 6h02."
-          fi
+          for i in 1 2 3; do
+            gh workflow run bot.yml --ref main -R "$GITHUB_REPOSITORY" && { echo "Próxima rodada disparada."; exit 0; }
+            sleep 20
+          done
+          exit 1
