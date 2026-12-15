@@ -255,16 +255,8 @@ def gerar_posts(final, cfg):
     pasta = f"{base}/{HOJE}_{datetime.now(BRT).strftime('%Hh%M')}"  # uma pasta por coleta
     os.makedirs(pasta, exist_ok=True)
     hora = datetime.now(BRT).strftime("%Hh%M")
-    fila = {i.get("chave") for i in ler_json("fila.json", [])}
-    enviados = ler_json("enviados.json", {})
-    limite = datetime.now(BRT) - timedelta(days=cfg.get("nao_repetir_dias", 1))
     n = 0
     for it in final:
-        k = chave_post(montar_post(it, cfg, hora))
-        ant = enviados.get(k)
-        if k in fila or (ant and datetime.fromisoformat(ant["quando"]) > limite
-                         and ant.get("preco") is not None and it["preco"] >= ant["preco"]):
-            continue  # já está na fila ou já foi postada sem baixar o preço: não gasta tempo com arte
         n += 1
         it["link_curto"] = encurtar(link_afiliado(it, cfg))
         nome = f"{pasta}/{n:02d}-{slug(nome_curto(it['nome']))}"
@@ -320,6 +312,21 @@ def main():
         it["situacao"] = situacao_historico(it)
     boas = [it for it in itens if desconto(it) >= cfg["desconto_minimo_pct"] or it["situacao"] == "minimo"]
     boas.sort(key=lambda it: (it["situacao"] == "minimo", it["situacao"] == "perto", desconto(it)), reverse=True)
+    # tira antes da seleção o que já está na fila ou já foi postado sem baixar o preço,
+    # senão as mesmas 40 melhores ocupam todas as vagas e o bot fica sem nada novo para postar
+    fila = {i.get("chave") for i in ler_json("fila.json", [])}
+    enviados = ler_json("enviados.json", {})
+    limite = datetime.now(BRT) - timedelta(days=cfg.get("nao_repetir_dias", 1))
+    hora = datetime.now(BRT).strftime("%Hh%M")
+
+    def ja_postado(it):
+        k = chave_post(montar_post(it, cfg, hora))
+        ant = enviados.get(k)
+        return k in fila or bool(ant and datetime.fromisoformat(ant["quando"]) > limite
+                                 and ant.get("preco") is not None and it["preco"] >= ant["preco"])
+
+    n_boas = len(boas)
+    boas = [it for it in boas if not ja_postado(it)]
     # no máximo max_por_grupo por categoria, para variar
     por_grupo, final = {}, []
     for it in boas:
@@ -334,7 +341,7 @@ def main():
     with open(f"{PASTA}/mensagem_{HOJE}.txt", "w", encoding="utf-8") as f:
         f.write(msg)
     n_min = sum(1 for it in itens if it["situacao"] == "minimo")
-    print(f"{len(itens)} produtos monitorados, {len(boas)} boas ofertas, {n_min} no menor preço histórico, "
+    print(f"{len(itens)} produtos monitorados, {n_boas} boas ofertas ({len(boas)} ainda não postadas), {n_min} no menor preço histórico, "
           f"{len(final)} na mensagem. Artes e legendas em: {pasta_posts}")
     print(msg)
 
