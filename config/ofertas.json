@@ -2,7 +2,7 @@
   "awin_affid": "3182034",
   "awin_kabum_mid": "17729",
   "amazon_tag": "",
-  "max_ofertas_mensagem": 40,
+  "max_ofertas_mensagem": 60,
   "desconto_minimo_pct": 10,
   "buscas_kabum": {
     "Jogos PS5": "jogo ps5",
@@ -45,7 +45,7 @@
     "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
     "shopee": "buscas na API de afiliados da Shopee; lojas: 1 = Shopee Mall (oficial), 2 = Indicada, 4 = Indicada+ (use [1] para só lojas oficiais); credenciais nos segredos SHOPEE_APP_ID e SHOPEE_SECRET"
   },
-  "max_por_grupo": 8,
+  "max_por_grupo": 15,
   "nao_repetir_dias": 1,
   "shopee": {
     "ativo": true,
@@ -60,12 +60,12 @@
     },
     "nota_minima": 4.6,
     "vendas_minimas": 5,
-    "max_por_grupo": 4,
+    "max_por_grupo": 8,
     "lojas": [
       1,
       2,
       4
     ],
-    "max_ofertas": 12
+    "max_ofertas": 24
   }
 }

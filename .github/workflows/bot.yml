@@ -72,7 +72,7 @@ jobs:
           SHOPEE_APP_ID: ${{ secrets.SHOPEE_APP_ID }}
           SHOPEE_SECRET: ${{ secrets.SHOPEE_SECRET }}
 
-      - name: Publica 1 oferta a cada 5 a 8 min e coleta de novo a cada 10 min
+      - name: Publica 1 oferta a cada 1 a 2 min e coleta de novo a cada 10 min
         if: steps.h.outputs.ativo == 'true'
         timeout-minutes: 60
         run: python3 bot.py ciclo ${{ steps.h.outputs.minutos }}
