@@ -323,7 +323,7 @@ def main():
         time.sleep(2)
     try:
         import shopee  # API de afiliados da Shopee (pula sozinha sem os segredos)
-        for it in shopee.coletar(cfg):
+        for it in shopee.coletar(cfg, PASTA):
             vistos.setdefault(it["id"], it)
     except Exception as e:  # noqa
         print(f"[shopee] coleta falhou: {e}", file=sys.stderr)
