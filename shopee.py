@@ -135,16 +135,16 @@ def coletar(cfg):
                     break
                 except Exception as e:  # noqa
                     erro = e
-                    time.sleep(3 * (tentativa + 1))
+                    time.sleep(8 * (tentativa + 1))
             if nodes is None:
-                print(f"[shopee] falha em {termo!r}: {erro}", file=sys.stderr)
+                print(f"[shopee] falha em {termo!r} (ordem {ordem}): {erro}", file=sys.stderr)
                 continue
             brutos += len(nodes)
             for p in nodes:
                 it = normalizar(p, grupo)
                 if it["id"] not in vistos and valido(it, c):
                     vistos[it["id"]] = it
-            time.sleep(2)
+            time.sleep(3)
     for it in vistos.values():
         for k in [k for k in it if k.startswith("_")]:
             del it[k]
