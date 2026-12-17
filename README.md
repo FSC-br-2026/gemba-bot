@@ -1,18 +1,19 @@
 # Gemba Games - Ofertas (bot)
 
 Roda sozinho no GitHub Actions (repositório público = minutos ilimitados):
-- De hora em hora, das 6h às 23h30 (Brasília): coleta ofertas na KaBuM e no Mercado Livre, atualiza o histórico de preços, gera as artes e põe na fila.
+- De hora em hora, das 6h às 23h30 (Brasília): coleta ofertas na KaBuM, na Shopee (API de afiliados) e no Mercado Livre (API oficial), atualiza o histórico de preços, gera as artes e põe na fila.
 - Em seguida, por ~50 min, publica 1 oferta a cada 5 a 8 min no canal do Telegram (das 6h às 23h30; pausa noturna das 23h30 às 6h).
 
 Segredos (Settings > Secrets and variables > Actions):
 - TELEGRAM_TOKEN: token do @BotFather
 - TELEGRAM_CHAT_ID: id do canal (ex.: -100...)
-- ML_CLIENT_ID e ML_CLIENT_SECRET: do app criado em developers.mercadolivre.com.br (sem eles, o Mercado Livre fica de fora)
+- SHOPEE_APP_ID e SHOPEE_SECRET: AppID e senha da API de afiliados da Shopee (painel de afiliados > Open API). Sem eles, a Shopee é pulada.
+- ML_CLIENT_ID e ML_CLIENT_SECRET: do app criado em developers.mercadolivre.com.br. Sem eles, o Mercado Livre é pulado.
 
 ## Mercado Livre
 O site do Mercado Livre bloqueia robôs, então o bot usa a API oficial: lista os mais vendidos de Games (só PlayStation e Nintendo) e pega o preço do catálogo.
 - App: em developers.mercadolivre.com.br > Criar aplicação (qualquer URL de retorno serve, ex.: https://github.com). Copie o "Client ID" e a "Client Secret" para os segredos acima.
-- Afiliado: no painel de afiliados do Mercado Livre, gere um link de qualquer produto, abra e copie da URL final os valores de `matt_word` e `matt_tool` para `ml_matt_word` e `ml_matt_tool` em config/ofertas.json. Enquanto estiverem vazios, o Mercado Livre só alimenta o histórico de preços e nada é postado dele.
+- Afiliado: no painel de afiliados do Mercado Livre, gere um link de qualquer produto, abra e copie da URL final os valores de `matt_word` e `matt_tool` para `mercadolivre.matt_word` e `mercadolivre.matt_tool` em config/ofertas.json. Enquanto estiverem vazios, o Mercado Livre só alimenta o histórico de preços e nada é postado dele.
 
 Ajustes: config/ofertas.json (buscas, desconto mínimo, afiliado) e config/bot.json (intervalo, janela de horário).
 Os dados (histórico, fila, artes) ficam na branch `estado`, que é sobrescrita a cada rodada.

@@ -43,13 +43,36 @@
     "amazon_tag": "sua tag de afiliado Amazon, ex.: seunome-20",
     "convite": "link de convite do grupo",
     "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
-    "ml_matt_word / ml_matt_tool": "do seu link de afiliado do Mercado Livre: gere um link no painel de afiliados, abra e copie os valores de matt_word e matt_tool da URL final. Vazios = Mercado Livre só entra no histórico de preços, sem postar",
-    "ml_max_produtos": "quantos 'mais vendidos' de Games do Mercado Livre olhar em cada coleta"
+    "shopee": "buscas na API de afiliados da Shopee; lojas: 1 = Shopee Mall (oficial), 2 = Indicada, 4 = Indicada+ (use [1] para só lojas oficiais); credenciais nos segredos SHOPEE_APP_ID e SHOPEE_SECRET",
+    "mercadolivre": "mais vendidos de Games pela API oficial; matt_word e matt_tool: gere um link no painel de afiliados do Mercado Livre, abra e copie esses valores da URL final (vazios = ML só entra no histórico, sem postar); credenciais nos segredos ML_CLIENT_ID e ML_CLIENT_SECRET"
   },
   "max_por_grupo": 8,
   "nao_repetir_dias": 1,
-  "ml_matt_word": "",
-  "ml_matt_tool": "",
-  "ml_max_produtos": 150,
-  "ml_max_categorias": 60
+  "shopee": {
+    "ativo": true,
+    "buscas": {
+      "Jogos PS5": "jogo ps5 midia fisica",
+      "Jogos PS4": "jogo ps4 midia fisica",
+      "Jogos Nintendo Switch": "jogo nintendo switch midia fisica",
+      "Consoles PlayStation": "console playstation 5",
+      "Consoles Nintendo": "console nintendo switch",
+      "Controles PlayStation": "controle dualsense",
+      "Controles Nintendo": "controle nintendo switch joy-con pro controller"
+    },
+    "nota_minima": 4.6,
+    "vendas_minimas": 5,
+    "max_por_grupo": 4,
+    "lojas": [
+      1,
+      2,
+      4
+    ]
+  },
+  "mercadolivre": {
+    "matt_word": "",
+    "matt_tool": "",
+    "max_produtos": 150,
+    "max_categorias": 60,
+    "max_por_grupo": 4
+  }
 }
