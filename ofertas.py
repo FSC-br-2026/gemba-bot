@@ -354,15 +354,18 @@ def main():
     boas = [it for it in boas if not ja_postado(it)]
     # no máximo max_por_grupo por categoria, para variar
     # (cada loja tem as suas vagas, para a Shopee não tomar o lugar da KaBuM e vice-versa)
-    por_grupo, final = {}, []
+    # e o teto de ofertas por coleta também é por loja (a KaBuM sozinha enchia as 40 vagas)
+    shp = cfg.get("shopee") or {}
+    por_grupo, por_loja, final = {}, {}, []
     for it in boas:
         g = (it["loja"], it["grupo"])
-        maximo = (cfg.get("shopee") or {}).get("max_por_grupo", 4) if it["loja"] == "Shopee" else cfg.get("max_por_grupo", 3)
-        if por_grupo.get(g, 0) < maximo:
+        shopee_it = it["loja"] == "Shopee"
+        maximo = shp.get("max_por_grupo", 4) if shopee_it else cfg.get("max_por_grupo", 3)
+        teto = shp.get("max_ofertas", 12) if shopee_it else cfg["max_ofertas_mensagem"]
+        if por_grupo.get(g, 0) < maximo and por_loja.get(it["loja"], 0) < teto:
             final.append(it)
             por_grupo[g] = por_grupo.get(g, 0) + 1
-        if len(final) >= cfg["max_ofertas_mensagem"]:
-            break
+            por_loja[it["loja"]] = por_loja.get(it["loja"], 0) + 1
     pasta_posts = gerar_posts(final, cfg) if cfg.get("gerar_artes", True) else ""
     salvar_json("ofertas_hoje.json", final)
     msg = montar_mensagem(final, cfg)
