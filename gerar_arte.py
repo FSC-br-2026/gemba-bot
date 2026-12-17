@@ -14,6 +14,7 @@ dados.json:
   "parcelas": "ou 10x de R$ 39,90 sem juros",  # opcional
   "loja": "KaBuM!",               # vira a logo de assets/lojas/ (nome sem acento/espaço)
   "historico": "menor",          # "menor", "perto" ou vazio
+  "cupom": "TIOLOGAN",           # opcional: tíquete "USE O CUPOM" no canto do cartão
   "recorte": [0.23, 0, 1, 1]      # opcional: corta a foto (frações)
 }
 """
@@ -149,6 +150,22 @@ def gerar(d, saida):
         cor = LARANJA if hist == "menor" else ROXO
         dr.rounded_rectangle((x0, y0, x1, y0 + 52), 12, fill=cor)
         dr.text(((x0 + x1) / 2, y0 + 26), txt, font=f_h, fill=FUNDO if hist == "menor" else BRANCO, anchor="mm")
+
+    # Cupom (canto inferior esquerdo do cartão), estilo tíquete
+    if d.get("cupom"):
+        f_c1 = fonte("Inter-Bold.otf", 26)
+        f_c2 = fonte("Inter-Black.otf", 40)
+        t1, t2 = "USE O CUPOM", d["cupom"].upper()
+        w1, w2 = dr.textlength(t1, font=f_c1), dr.textlength(t2, font=f_c2)
+        x0, y1 = cx0 + 28, cy1 - 28
+        y0 = y1 - 72
+        x1 = x0 + 24 + w1 + 36 + w2 + 28
+        dr.rounded_rectangle((x0, y0, x1, y1), 14, fill=LARANJA)
+        dr.text((x0 + 24, (y0 + y1) / 2), t1, font=f_c1, fill=FUNDO, anchor="lm")
+        xs = x0 + 24 + w1 + 18
+        for yy in range(int(y0) + 8, int(y1) - 8, 12):  # picote
+            dr.line((xs, yy, xs, yy + 6), fill=FUNDO, width=3)
+        dr.text((xs + 18, (y0 + y1) / 2), t2, font=f_c2, fill=FUNDO, anchor="lm")
 
     # Faixa de preço
     base = 790
