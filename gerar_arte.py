@@ -13,7 +13,7 @@ dados.json:
   "condicao": "à vista no Pix",   # opcional
   "parcelas": "ou 10x de R$ 39,90 sem juros",  # opcional
   "loja": "KaBuM!",               # vira a logo de assets/lojas/ (nome sem acento/espaço)
-  "historico": "menor",          # "menor", "perto" ou vazio
+  "historico": "menor",          # "menor", "perto", "baixou" ou vazio
   "cupom": "TIOLOGAN",           # opcional: tíquete "USE O CUPOM" no canto do cartão
   "recorte": [0.23, 0, 1, 1]      # opcional: corta a foto (frações)
 }
@@ -141,8 +141,8 @@ def gerar(d, saida):
 
     # Selo de histórico (canto superior direito do cartão)
     hist = d.get("historico", "")
-    if hist in ("menor", "perto"):
-        txt = "MENOR PREÇO HISTÓRICO" if hist == "menor" else "PERTO DO MÍNIMO"
+    if hist in ("menor", "perto", "baixou"):
+        txt = {"menor": "MENOR PREÇO HISTÓRICO", "perto": "PERTO DO MÍNIMO", "baixou": "BAIXOU DE PREÇO"}[hist]
         f_h = fonte("Inter-Black.otf", 28)
         tw = dr.textlength(txt, font=f_h)
         x1, y0 = cx1 - 28, cy0 + 28

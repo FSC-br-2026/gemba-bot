@@ -43,10 +43,12 @@
     "amazon_tag": "sua tag de afiliado Amazon, ex.: seunome-20",
     "convite": "link de convite do grupo",
     "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
+    "historico_min_dias": "dias de acompanhamento de um produto antes de usar o selo MENOR PREÇO HISTÓRICO (antes disso, só BAIXOU DE PREÇO quando o preço cai)",
     "shopee": "buscas na API de afiliados da Shopee; lojas: 1 = Shopee Mall (oficial), 2 = Indicada, 4 = Indicada+ (use [1] para só lojas oficiais); credenciais nos segredos SHOPEE_APP_ID e SHOPEE_SECRET"
   },
   "max_por_grupo": 15,
   "nao_repetir_dias": 1,
+  "historico_min_dias": 60,
   "shopee": {
     "ativo": true,
     "buscas": {

@@ -200,6 +200,7 @@ def atualizar_historico(hist, item):
         "primeiro_visto": HOJE, "min_preco": item["preco"], "min_data": HOJE, "precos": {},
     })
     anterior_min, anterior_data = h["min_preco"], h["min_data"]
+    anteriores = {d: v for d, v in h["precos"].items() if d != HOJE}
     h["nome"], h["url"] = item["nome"], item["url"]
     h["precos"][HOJE] = min(item["preco"], h["precos"].get(HOJE, 1e12))
     if item["preco"] < h["min_preco"]:
@@ -210,6 +211,11 @@ def atualizar_historico(hist, item):
     item["hist_min_anterior"] = anterior_min if dias > 1 else None
     item["hist_min_data_anterior"] = anterior_data if dias > 1 else None
     item["no_menor_preco"] = dias > 1 and item["preco"] <= anterior_min
+    item["hist_max_anterior"] = max(anteriores.values()) if anteriores else None
+    # último preço diferente do atual (para "Estava R$ X até dd/mm")
+    ultimo = next(((d, v) for d, v in sorted(anteriores.items(), reverse=True) if abs(v - item["preco"]) > 0.01), None)
+    item["hist_ultimo_diferente"] = ultimo
+    item["hist_monitorado_dias"] = (datetime.strptime(HOJE, "%Y-%m-%d") - datetime.strptime(h["primeiro_visto"], "%Y-%m-%d")).days
     return item
 
 
@@ -230,16 +236,43 @@ def selo_formato(it):
     return next((v for k, v in SELOS.items() if it["grupo"].startswith(k)), "[Mídia Física]")
 
 
+# Só chamamos de "MENOR PREÇO HISTÓRICO" quando dá para afirmar isso com honestidade:
+# o histórico é só o que o próprio bot viu (começou em 09/12/2026), então exige
+# - um tempo mínimo de acompanhamento (HIST_MIN_DIAS, config "historico_min_dias"), e
+# - que o preço tenha variado: um produto que sempre custou o mesmo não está "no menor preço",
+#   está no preço de sempre (era o caso do Wolverine a R$ 319,99 parado há 9 dias).
+# Antes disso, se o preço caiu de verdade, o selo é "BAIXOU DE PREÇO" (fato que dá para provar).
+HIST_MIN_DIAS = 60
+VARIACAO_MIN = 0.05   # o preço precisa ter estado pelo menos 5% acima do atual em algum dia
+QUEDA_MIN = 0.03      # "baixou" só se caiu pelo menos 3% em relação ao último preço diferente
+
+
+def configurar_historico(cfg):
+    global HIST_MIN_DIAS
+    HIST_MIN_DIAS = int(cfg.get("historico_min_dias", HIST_MIN_DIAS))
+
+
 def situacao_historico(it):
-    """'minimo', 'perto' (até 5% acima) ou None."""
-    m = it["hist_min_anterior"]
+    """'minimo', 'perto' (até 5% acima), 'baixou' (caiu desde a última vez que vimos) ou None."""
+    m, preco = it.get("hist_min_anterior"), it["preco"]
     if not m:
         return None
-    if it["preco"] <= m:
-        return "minimo"
-    if it["preco"] <= m * 1.05:
-        return "perto"
+    mx = it.get("hist_max_anterior") or 0
+    variou = mx >= preco * (1 + VARIACAO_MIN)
+    if variou and it.get("hist_monitorado_dias", 0) >= HIST_MIN_DIAS:
+        if preco <= m:
+            return "minimo"
+        if preco <= m * 1.05:
+            return "perto"
+    ult = it.get("hist_ultimo_diferente")
+    if ult and preco <= ult[1] * (1 - QUEDA_MIN) and preco <= m:
+        return "baixou"
     return None
+
+
+def dia_mes(data):
+    d = datetime.strptime(data, "%Y-%m-%d")
+    return f"{d.day:02d}/{MESES[d.month - 1]}"
 
 
 def nome_curto(nome):
@@ -279,6 +312,8 @@ def montar_post(it, cfg, hora):
         L += ["🏆 *MENOR PREÇO HISTÓRICO*", f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']}"]
     elif sit == "perto":
         L += ["📉 _PERTO DO MÍNIMO_", f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']}"]
+    elif sit == "baixou":
+        L += ["📉 *BAIXOU DE PREÇO*", f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']}"]
     else:
         emoji = "💳" if "Gift" in selo_formato(it) else "🎮"
         L += [f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']} {emoji}"]
@@ -296,6 +331,9 @@ def montar_post(it, cfg, hora):
             L.append(f"📉 Empata com o menor preço já registrado ({mes_ano(it['hist_min_data_anterior'])}).")
     elif sit == "perto":
         L.append(f"Menor preço registrado: {brl(it['hist_min_anterior'])} em {mes_ano(it['hist_min_data_anterior'])}.")
+    elif sit == "baixou":
+        d_ult, v_ult = it["hist_ultimo_diferente"]
+        L.append(f"📉 Estava {brl(v_ult)} em {dia_mes(d_ult)}.")
     L += [f"- {x}" for x in b]
     L += ["", f"🛒 {it.get('link_curto') or link_afiliado(it, cfg)}"]
     if cfg.get("convite"):
@@ -377,7 +415,7 @@ def gerar_posts(final, cfg):
             "desconto": f"{pct}%" if pct else "",
             "condicao": "à vista no Pix" if it.get("parcelas") else "",
             "parcelas": f"ou {it['parcelas']} sem juros" if it.get("parcelas") else "",
-            "loja": it["loja"], "historico": {"minimo": "menor", "perto": "perto"}.get(sit, ""),
+            "loja": it["loja"], "historico": {"minimo": "menor", "perto": "perto", "baixou": "baixou"}.get(sit, ""),
         }
         if cup:
             dados["cupom"] = cup["codigo"]
@@ -398,6 +436,7 @@ def gerar_posts(final, cfg):
 
 def main():
     cfg = ler_json("config.json", {})
+    configurar_historico(cfg)
     hist = ler_json("historico.json", {})
     agora = int(time.time())
     vistos = {}
@@ -428,7 +467,7 @@ def main():
     for it in itens:
         it["situacao"] = situacao_historico(it)
     boas = [it for it in itens if desconto(it) >= cfg["desconto_minimo_pct"] or it["situacao"] == "minimo"]
-    boas.sort(key=lambda it: (it["situacao"] == "minimo", it["situacao"] == "perto", desconto(it)), reverse=True)
+    boas.sort(key=lambda it: (it["situacao"] == "minimo", it["situacao"] in ("perto", "baixou"), desconto(it)), reverse=True)
     # tira antes da seleção o que já está na fila ou já foi postado sem baixar o preço,
     # senão as mesmas 40 melhores ocupam todas as vagas e o bot fica sem nada novo para postar
     fila = {i.get("chave") for i in ler_json("fila.json", [])}
