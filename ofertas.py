@@ -3,7 +3,7 @@
 
 Uso:  python3 -I ofertas.py [pasta]   (padrão: a pasta deste arquivo)
 Saídas na pasta: historico.json, ofertas_hoje.json, mensagem_AAAA-MM-DD.txt
-Lojas: KaBuM (pronto). Amazon e Shopee entram quando houver credenciais de API.
+Lojas: KaBuM (página de busca) e Shopee (API de afiliados, shopee.py). Amazon: ofertas manuais (manual.py).
 """
 import json, os, re, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timezone, timedelta
@@ -104,7 +104,9 @@ def kabum_normalizar(p, agora_ts):
 
 
 def link_afiliado(item, cfg):
-    if item["loja"] == "KaBuM" and cfg.get("awin_affid"):
+    if item.get("link_afiliado"):  # Shopee: a API já devolve o link de afiliado
+        return item["link_afiliado"]
+    if item["loja"].startswith("KaBuM") and cfg.get("awin_affid"):
         return ("https://www.awin1.com/cread.php?awinmid=" + cfg["awin_kabum_mid"]
                 + "&awinaffid=" + cfg["awin_affid"] + "&ued=" + urllib.parse.quote(item["url"], safe=""))
     return item["url"]
@@ -227,6 +229,8 @@ def montar_mensagem(ofertas, cfg):
 
 
 def encurtar(url):
+    if re.match(r"https://(s\.shopee\.com\.br|shope\.ee)/", url):
+        return url  # link de afiliado da Shopee já é curto
     cache = ler_json("links_curtos.json", {})
     if url in cache:
         return cache[url]
@@ -317,6 +321,12 @@ def main():
             if valido(it, cfg) and it["id"] not in vistos:
                 vistos[it["id"]] = it
         time.sleep(2)
+    try:
+        import shopee  # API de afiliados da Shopee (pula sozinha sem os segredos)
+        for it in shopee.coletar(cfg):
+            vistos.setdefault(it["id"], it)
+    except Exception as e:  # noqa
+        print(f"[shopee] coleta falhou: {e}", file=sys.stderr)
     itens = [atualizar_historico(hist, it) for it in vistos.values()]
     salvar_json("historico.json", hist)
 
@@ -343,11 +353,14 @@ def main():
     n_boas = len(boas)
     boas = [it for it in boas if not ja_postado(it)]
     # no máximo max_por_grupo por categoria, para variar
+    # (cada loja tem as suas vagas, para a Shopee não tomar o lugar da KaBuM e vice-versa)
     por_grupo, final = {}, []
     for it in boas:
-        if por_grupo.get(it["grupo"], 0) < cfg.get("max_por_grupo", 3):
+        g = (it["loja"], it["grupo"])
+        maximo = (cfg.get("shopee") or {}).get("max_por_grupo", 4) if it["loja"] == "Shopee" else cfg.get("max_por_grupo", 3)
+        if por_grupo.get(g, 0) < maximo:
             final.append(it)
-            por_grupo[it["grupo"]] = por_grupo.get(it["grupo"], 0) + 1
+            por_grupo[g] = por_grupo.get(g, 0) + 1
         if len(final) >= cfg["max_ofertas_mensagem"]:
             break
     pasta_posts = gerar_posts(final, cfg) if cfg.get("gerar_artes", True) else ""

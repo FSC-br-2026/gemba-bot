@@ -1,12 +1,13 @@
 # Gemba Games - Ofertas (bot)
 
 Roda sozinho no GitHub Actions (repositório público = minutos ilimitados):
-- De hora em hora, das 6h às 23h30 (Brasília): coleta ofertas na KaBuM, atualiza o histórico de preços, gera as artes e põe na fila.
+- De hora em hora, das 6h às 23h30 (Brasília): coleta ofertas na KaBuM e na Shopee (API de afiliados), atualiza o histórico de preços, gera as artes e põe na fila.
 - Em seguida, por ~50 min, publica 1 oferta a cada 5 a 8 min no canal do Telegram (das 6h às 23h30; pausa noturna das 23h30 às 6h).
 
 Segredos (Settings > Secrets and variables > Actions):
 - TELEGRAM_TOKEN: token do @BotFather
 - TELEGRAM_CHAT_ID: id do canal (ex.: -100...)
+- SHOPEE_APP_ID e SHOPEE_SECRET: AppID e senha da API de afiliados da Shopee (painel de afiliados > Open API). Sem eles, a Shopee é pulada.
 
 Ajustes: config/ofertas.json (buscas, desconto mínimo, afiliado) e config/bot.json (intervalo, janela de horário).
 Os dados (histórico, fila, artes) ficam na branch `estado`, que é sobrescrita a cada rodada.
