@@ -42,8 +42,14 @@
     "awin_affid": "seu ID de publisher na Awin (aparece no painel depois de aprovado)",
     "amazon_tag": "sua tag de afiliado Amazon, ex.: seunome-20",
     "convite": "link de convite do grupo",
-    "max_por_grupo": "máximo de ofertas por categoria em cada coleta"
+    "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
+    "ml_matt_word / ml_matt_tool": "do seu link de afiliado do Mercado Livre: gere um link no painel de afiliados, abra e copie os valores de matt_word e matt_tool da URL final. Vazios = Mercado Livre só entra no histórico de preços, sem postar",
+    "ml_max_produtos": "quantos 'mais vendidos' de Games do Mercado Livre olhar em cada coleta"
   },
   "max_por_grupo": 8,
-  "nao_repetir_dias": 1
+  "nao_repetir_dias": 1,
+  "ml_matt_word": "",
+  "ml_matt_tool": "",
+  "ml_max_produtos": 150,
+  "ml_max_categorias": 60
 }
