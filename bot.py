@@ -105,6 +105,25 @@ def na_janela(cfg):
     return cfg["janela_inicio"] <= h <= cfg["janela_fim"]
 
 
+def loja_item(item):
+    m = re.search(r"-via-([a-z0-9]+)", item.get("chave", ""))
+    return m.group(1) if m else ""
+
+
+def proximo_indice(fila, estado):
+    """Manual primeiro. Senão, revezamento entre lojas: a primeira oferta da loja que está há mais
+    tempo sem post. Sem isso, a loja que põe mais ofertas no topo da fila a cada coleta (KaBuM)
+    empurra as outras para baixo até elas vencerem sem nunca serem postadas."""
+    if fila[0].get("manual"):
+        return 0
+    vez = estado.get("lojas_ultimo_post", {})
+    primeiro = {}
+    for i, it in enumerate(fila):
+        primeiro.setdefault(loja_item(it), i)
+    loja = min(primeiro, key=lambda l: (vez.get(l, ""), primeiro[l]))
+    return primeiro[loja]
+
+
 def enviar(cfg):
     fila, enviados, estado = ler("fila.json", []), ler("enviados.json", {}), ler("estado.json", {})
     validade = timedelta(minutes=cfg.get("validade_min", cfg.get("validade_horas", 1) * 60))
@@ -120,11 +139,12 @@ def enviar(cfg):
     if ult and agora() - datetime.fromisoformat(ult) < timedelta(minutes=cfg["intervalo_min"]):
         salvar("fila.json", fila); print("Aguardando intervalo entre posts."); return
 
-    item = fila.pop(0)
+    item = fila.pop(proximo_indice(fila, estado))
     ok = publicar(cfg, item)
     if ok:
         enviados[item["chave"]] = {"quando": agora().isoformat(), "preco": item["preco"]}
         estado["ultimo_envio"] = agora().isoformat()
+        estado.setdefault("lojas_ultimo_post", {})[loja_item(item)] = agora().isoformat()
     else:
         item["falhas"] = item.get("falhas", 0) + 1
         if item["falhas"] < 3:
