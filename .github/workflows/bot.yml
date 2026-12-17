@@ -69,6 +69,8 @@ jobs:
         env:
           BOT_DADOS: dados
           BOT_CONFIG: config/bot.json
+          SHOPEE_APP_ID: ${{ secrets.SHOPEE_APP_ID }}
+          SHOPEE_SECRET: ${{ secrets.SHOPEE_SECRET }}
 
       - name: Publica 1 oferta a cada 5 a 8 min e coleta de novo a cada 10 min
         if: steps.h.outputs.ativo == 'true'
@@ -83,6 +85,8 @@ jobs:
           TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SHOPEE_APP_ID: ${{ secrets.SHOPEE_APP_ID }}
+          SHOPEE_SECRET: ${{ secrets.SHOPEE_SECRET }}
 
       - name: Salva os dados
         if: always() && steps.h.outputs.ativo == 'true'
