@@ -3,7 +3,8 @@
 
 Uso:  python3 -I ofertas.py [pasta]   (padrão: a pasta deste arquivo)
 Saídas na pasta: historico.json, ofertas_hoje.json, mensagem_AAAA-MM-DD.txt
-Lojas: KaBuM (página de busca) e Shopee (API de afiliados, shopee.py). Amazon: ofertas manuais (manual.py).
+Lojas: KaBuM (página de busca), Shopee (API de afiliados, shopee.py) e Mercado Livre (API oficial,
+mercadolivre.py). Amazon: ofertas manuais (manual.py).
 """
 import json, os, re, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timezone, timedelta
@@ -327,6 +328,13 @@ def main():
             vistos.setdefault(it["id"], it)
     except Exception as e:  # noqa
         print(f"[shopee] coleta falhou: {e}", file=sys.stderr)
+    ml_cfg = dict(cfg.get("mercadolivre") or {}, excluir_palavras=cfg.get("excluir_palavras", []))
+    try:
+        import mercadolivre  # API oficial do Mercado Livre (pula sozinha sem os segredos)
+        for it in mercadolivre.coletar(ml_cfg, sys.modules[__name__]):
+            vistos.setdefault(it["id"], it)
+    except Exception as e:  # noqa
+        print(f"[ml] coleta falhou: {e}", file=sys.stderr)
     itens = [atualizar_historico(hist, it) for it in vistos.values()]
     salvar_json("historico.json", hist)
 
@@ -336,6 +344,8 @@ def main():
     for it in itens:
         it["situacao"] = situacao_historico(it)
     boas = [it for it in itens if desconto(it) >= cfg["desconto_minimo_pct"] or it["situacao"] == "minimo"]
+    # sem o link de afiliado (matt_word/matt_tool), o Mercado Livre só alimenta o histórico de preços
+    boas = [it for it in boas if it["loja"] != "Mercado Livre" or it.get("link_afiliado")]
     boas.sort(key=lambda it: (it["situacao"] == "minimo", it["situacao"] == "perto", desconto(it)), reverse=True)
     # tira antes da seleção o que já está na fila ou já foi postado sem baixar o preço,
     # senão as mesmas 40 melhores ocupam todas as vagas e o bot fica sem nada novo para postar
@@ -357,7 +367,8 @@ def main():
     por_grupo, final = {}, []
     for it in boas:
         g = (it["loja"], it["grupo"])
-        maximo = (cfg.get("shopee") or {}).get("max_por_grupo", 4) if it["loja"] == "Shopee" else cfg.get("max_por_grupo", 3)
+        loja_cfg = {"Shopee": "shopee", "Mercado Livre": "mercadolivre"}.get(it["loja"])
+        maximo = (cfg.get(loja_cfg) or {}).get("max_por_grupo", 4) if loja_cfg else cfg.get("max_por_grupo", 3)
         if por_grupo.get(g, 0) < maximo:
             final.append(it)
             por_grupo[g] = por_grupo.get(g, 0) + 1
