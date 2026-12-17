@@ -100,7 +100,79 @@ def kabum_normalizar(p, agora_ts):
         "disponivel": bool(p.get("available")),
         "vendedor": p.get("sellerName", ""),
         "parcelas": p.get("maxInstallment") or "",
+        "cupom": kabum_cupom_do_selo(p.get("stamps")),
     }
+
+
+# ---------------- Cupons (KaBuM) ----------------
+# A KaBuM marca na busca os produtos com cupom por um selo "CUPOM XYZ". O valor do cupom
+# (ex.: "ganhe 45% OFF neste item") só aparece na página do produto, então ela é lida uma vez
+# e guardada em cupons_kabum.json (no estado) por algumas horas.
+def kabum_cupom_do_selo(stamps):
+    t = ((stamps or {}).get("title") or "").strip()
+    m = re.match(r"(?i)cupom\s*:?\s*([A-Z0-9_-]{3,30})$", t)
+    return {"codigo": m.group(1).upper()} if m else None
+
+
+def valor_do_cupom(texto):
+    """Lê "45% OFF" / "R$ 50 OFF" / "R$ 50 de desconto" do texto do selo. Devolve ("pct"|"reais", valor) ou None."""
+    m = re.search(r"(\d{1,2}(?:[.,]\d+)?)\s*%\s*(?:OFF|de desconto)", texto, re.I)
+    if m:
+        return "pct", float(m.group(1).replace(",", "."))
+    m = re.search(r"R\$\s*([\d.]+(?:,\d{2})?)\s*(?:OFF|de desconto)", texto, re.I)
+    if m:
+        return "reais", float(m.group(1).replace(".", "").replace(",", "."))
+    return None
+
+
+def kabum_detalhe_cupom(code):
+    url = f"https://www.kabum.com.br/produto/{code}"
+    html = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}),
+                                  timeout=30).read().decode("utf-8", "replace")
+    m = re.search(r'"stamps":(\{[^{}]*"title":"[^"]*"[^{}]*\})', html)
+    return json.loads(m.group(1)) if m else {}
+
+
+def aplicar_cupons(itens, cfg):
+    """Para cada item com selo de cupom: descobre o valor e calcula o preço final com o cupom."""
+    cc = cfg.get("cupons") or {}
+    if cc.get("ativo", True) is False:
+        for it in itens:
+            it["cupom"] = None
+        return
+    cache = ler_json("cupons_kabum.json", {})
+    agora = int(time.time())
+    validade = cc.get("cache_horas", 6) * 3600
+    buscas, max_buscas = 0, cc.get("max_paginas_por_coleta", 15)
+    for it in itens:
+        cup = it.get("cupom")
+        if not cup or not it["id"].startswith("kabum:"):
+            continue
+        code = it["id"].split(":", 1)[1]
+        c = cache.get(code)
+        if not c or c.get("codigo") != cup["codigo"] or agora - c.get("quando", 0) > validade:
+            if buscas >= max_buscas:
+                continue  # sem o valor ainda: na próxima coleta ele é lido
+            buscas += 1
+            try:
+                st = kabum_detalhe_cupom(code)
+            except Exception as e:  # noqa
+                print(f"[cupom] {it['id']}: {e}", file=sys.stderr)
+                continue
+            c = {"codigo": cup["codigo"], "texto": (st.get("description") or "").strip(), "quando": agora}
+            cache[code] = c
+            time.sleep(1)
+        v = valor_do_cupom(c.get("texto", ""))
+        if not v:
+            continue  # cupom sem valor conhecido: posta com o preço normal e só avisa do cupom
+        tipo, val = v
+        final = it["preco"] * (1 - val / 100) if tipo == "pct" else it["preco"] - val
+        if 0 < final < it["preco"]:
+            cup.update({"tipo": tipo, "valor": val, "preco_sem_cupom": it["preco"]})
+            it["preco"] = round(final, 2)
+    # esquece cupons antigos para o arquivo não crescer sem fim
+    cache = {k: v for k, v in cache.items() if agora - v.get("quando", 0) <= 7 * 86400}
+    salvar_json("cupons_kabum.json", cache)
 
 
 def link_afiliado(item, cfg):
@@ -180,6 +252,8 @@ def bullets(it):
     if it.get("bullets"):  # ofertas manuais: tópicos escritos pelo Clayton
         return it["bullets"][:2]
     b = []
+    if it.get("cupom"):
+        b.append("Cupom com quantidade limitada: pode acabar a qualquer momento")
     if it.get("oferta_ate"):
         b.append("Oferta da loja até " + datetime.fromtimestamp(it["oferta_ate"], BRT).strftime("%d/%m às %Hh"))
     vend = (it.get("vendedor") or "").strip()
@@ -195,6 +269,9 @@ def montar_post(it, cfg, hora):
     de, por = it["de"], it["preco"]
     pct = round(100 * (1 - por / de)) if de > por * 1.01 else 0
     pix = " no Pix" if it.get("parcelas") and it.get("pix", True) else ""
+    cup = it.get("cupom") or {}
+    if cup.get("preco_sem_cupom"):
+        pix += " com cupom"
     linha_preco = f"De ~{brl(de)}~ por *{brl(por)}*{pix} ({pct}% OFF)" if pct else f"Por *{brl(por)}*{pix}"
     b = bullets(it)
     L = []
@@ -206,7 +283,11 @@ def montar_post(it, cfg, hora):
         emoji = "💳" if "Gift" in selo_formato(it) else "🎮"
         L += [f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']} {emoji}"]
     L += ["", linha_preco]
-    if it.get("parcelas"):
+    if cup:
+        L.append(f"🎟️ Use o cupom: *{cup['codigo']}*")
+    if cup.get("preco_sem_cupom"):
+        L.append(f"Sem cupom: {brl(cup['preco_sem_cupom'])}{' no Pix' if it.get('parcelas') else ''}")
+    elif it.get("parcelas"):
         L.append(f"ou {it['parcelas']} sem juros")
     if sit == "minimo":
         if por < it["hist_min_anterior"]:
@@ -289,6 +370,7 @@ def gerar_posts(final, cfg):
         de, por = it["de"], it["preco"]
         pct = round(100 * (1 - por / de)) if de > por * 1.01 else 0
         sit = situacao_historico(it)
+        cup = it.get("cupom") or {}
         dados = {
             "foto": foto, "selo": selo_formato(it).strip("[]").upper(),
             "preco_de": brl(de) if pct else "", "preco_por": brl(por),
@@ -297,6 +379,11 @@ def gerar_posts(final, cfg):
             "parcelas": f"ou {it['parcelas']} sem juros" if it.get("parcelas") else "",
             "loja": it["loja"], "historico": {"minimo": "menor", "perto": "perto"}.get(sit, ""),
         }
+        if cup:
+            dados["cupom"] = cup["codigo"]
+        if cup.get("preco_sem_cupom"):
+            dados["condicao"] = ("no Pix " if it.get("parcelas") else "") + "com cupom"
+            dados["parcelas"] = "sem cupom " + brl(cup["preco_sem_cupom"])
         with open(nome + ".json", "w", encoding="utf-8") as f:
             json.dump(dados, f, ensure_ascii=False)
         with open(nome + ".txt", "w", encoding="utf-8") as f:
@@ -329,6 +416,11 @@ def main():
         print(f"[shopee] coleta falhou: {e}", file=sys.stderr)
     itens = [atualizar_historico(hist, it) for it in vistos.values()]
     salvar_json("historico.json", hist)
+    # cupom depois do histórico: o histórico guarda o preço normal da loja (cupom acaba rápido)
+    try:
+        aplicar_cupons(itens, cfg)
+    except Exception as e:  # noqa
+        print(f"[cupom] falhou: {e}", file=sys.stderr)
 
     def desconto(it):
         return 100 * (1 - it["preco"] / it["de"]) if it["de"] > 0 else 0
