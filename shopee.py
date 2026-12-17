@@ -33,7 +33,7 @@ PADRAO = {
                          "secundaria", "secundária", "psn", "envio imediato via", "download", "pendrive",
                          "desbloqueado", "destravado", "replica", "réplica", "paralelo", "similar",
                          "compativel", "compatível", "kit 2", "kit com", "escolha", "lote", "carregador",
-                         "dock", "base de", "suporte", "case", "capa", "pelicula", "película", "grip", "cabo"],
+                         "dock", "base de", "portal", "ps2", "playstation 2", "ps3", "playstation 3", "ps1", "retro", "usado", "suporte", "case", "capa", "pelicula", "película", "grip", "cabo"],
     "lojas": [1, 2, 4],          # tipo de loja: 1 = Shopee Mall (oficial), 2 = Indicado, 4 = Indicado+
     "nota_minima": 4.6,
     "vendas_minimas": 5,
@@ -128,17 +128,23 @@ def coletar(cfg):
     vistos, brutos = {}, 0
     for grupo, termo in c["buscas"].items():
         for ordem in (2, 1):
-            try:
-                nodes = buscar(termo, ordem)
-            except Exception as e:  # noqa
-                print(f"[shopee] falha em {termo!r}: {e}", file=sys.stderr)
+            nodes = None
+            for tentativa in range(4):  # a API às vezes responde "System Error" (10000) se chamada em sequência
+                try:
+                    nodes = buscar(termo, ordem)
+                    break
+                except Exception as e:  # noqa
+                    erro = e
+                    time.sleep(3 * (tentativa + 1))
+            if nodes is None:
+                print(f"[shopee] falha em {termo!r}: {erro}", file=sys.stderr)
                 continue
             brutos += len(nodes)
             for p in nodes:
                 it = normalizar(p, grupo)
                 if it["id"] not in vistos and valido(it, c):
                     vistos[it["id"]] = it
-            time.sleep(1)
+            time.sleep(2)
     for it in vistos.values():
         for k in [k for k in it if k.startswith("_")]:
             del it[k]
