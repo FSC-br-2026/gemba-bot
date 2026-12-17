@@ -172,7 +172,7 @@ def criar_post(msg, d, cfg, hist):
         "desconto": f"{pct}%" if pct else "",
         "condicao": "à vista no Pix" if it["parcelas"] and it["pix"] else "",
         "parcelas": f"ou {it['parcelas']} sem juros" if it["parcelas"] else "",
-        "loja": loja, "historico": {"minimo": "menor", "perto": "perto"}.get(sit, ""),
+        "loja": loja, "historico": {"minimo": "menor", "perto": "perto", "baixou": "baixou"}.get(sit, ""),
     }
     with open(base + ".json", "w", encoding="utf-8") as f:
         json.dump(arte, f, ensure_ascii=False)
@@ -189,6 +189,7 @@ def main():
     if not TOKEN:
         print("[manual] sem TELEGRAM_TOKEN, nada a fazer."); return
     cfg = O.ler_json("config.json", {})
+    O.configurar_historico(cfg)
     estado = O.ler_json("estado.json", {})
     hist = O.ler_json("historico.json", {})
     offset = estado.get("tg_offset", 0)
@@ -233,7 +234,8 @@ def main():
             print("[manual] erro:", e, file=sys.stderr)
             responder(chat, f"Deu erro ao montar o post: {e}"); continue
         novas += 1
-        extra = {"minimo": " 🏆 Menor preço que você já mandou!", "perto": " 📉 Perto do menor já registrado."}.get(sit, "")
+        extra = {"minimo": " 🏆 Menor preço já registrado!", "perto": " 📉 Perto do menor já registrado.",
+                 "baixou": " 📉 Baixou desde a última vez."}.get(sit, "")
         responder(chat, f"✅ Recebido: {O.nome_curto(it['nome'])} por {O.brl(it['preco'])} ({it['loja']}).{extra}\n"
                         "Vai para o início da fila e sai nos próximos minutos (das 8h às 22h30)."
                         + ("" if com_foto else "\nDica: mande junto a foto ou print do produto para a arte ficar completa."))
