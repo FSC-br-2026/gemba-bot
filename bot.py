@@ -258,7 +258,7 @@ def main():
                 if salvar_cmd:
                     os.system(salvar_cmd)
             if coletar_cmd and not proc and t >= prox_coleta and fim - t > 4 * 60:
-                proc = subprocess.Popen(coletar_cmd, shell=True); prox_coleta = t + coleta_seg
+                proc = subprocess.Popen(coletar_cmd, shell=True, start_new_session=True); prox_coleta = t + coleta_seg
             if receber_cmd and t >= prox_receber:
                 os.system(receber_cmd); enfileirar(cfg); prox_receber = t + 60
             fila = ler("fila.json", [])
@@ -277,7 +277,14 @@ def main():
                 proc.wait(timeout=240)
                 enfileirar(cfg)
             except subprocess.TimeoutExpired:
-                proc.kill()
+                # mata a coleta inteira (o shell e o python dentro dele), para ela não seguir
+                # gravando arquivos enquanto os dados são salvos
+                import signal
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
     elif cmd == "descobrir-id":
         r = http(f"https://api.telegram.org/bot{cfg['telegram']['token']}/getUpdates", b"{}", "application/json")
         for u in r.get("result", []):

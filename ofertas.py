@@ -16,14 +16,29 @@ HOJE = datetime.now(BRT).strftime("%Y-%m-%d")
 def ler_json(nome, padrao):
     try:
         with open(f"{PASTA}/{nome}", encoding="utf-8") as f:
-            return json.load(f)
+            texto = f.read()
     except FileNotFoundError:
         return padrao
+    try:
+        return json.loads(texto)
+    except json.JSONDecodeError as e:
+        # arquivo com lixo depois do JSON (gravação interrompida ou sobreposta): aproveita o
+        # primeiro objeto completo em vez de travar a coleta inteira
+        try:
+            dados, fim = json.JSONDecoder().raw_decode(texto)
+            print(f"[aviso] {nome} estava corrompido ({e}); recuperado o conteúdo até o caractere {fim}.", file=sys.stderr)
+            return dados
+        except json.JSONDecodeError:
+            print(f"[aviso] {nome} ilegível ({e}); começando do zero.", file=sys.stderr)
+            return padrao
 
 
 def salvar_json(nome, dados):
-    with open(f"{PASTA}/{nome}", "w", encoding="utf-8") as f:
+    # grava num arquivo temporário e troca de uma vez: nunca deixa o JSON pela metade
+    tmp = f"{PASTA}/{nome}.tmp{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(dados, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, f"{PASTA}/{nome}")
 
 
 def brl(v):
