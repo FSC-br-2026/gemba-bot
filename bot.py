@@ -60,7 +60,7 @@ def enfileirar(cfg):
     salvar("enviados.json", enviados)
     na_fila = {i["chave"] for i in fila}
     criados = ler("criados.json", {})
-    limite = agora() - timedelta(days=cfg["nao_repetir_dias"])
+    reprise_lim = agora() - timedelta(hours=cfg.get("reprise_horas", 12))
     novos = 0
     for txt in sorted(glob.glob(os.path.join(cfg["pasta_posts"], "*", "[0-9][0-9]-*.txt"))):
         png = txt[:-4] + ".png"
@@ -82,9 +82,12 @@ def enfileirar(cfg):
         manual = os.path.basename(os.path.dirname(txt)).endswith("_manual")
         if manual and ant and datetime.fromisoformat(ant["quando"]) >= criado:
             continue  # essa oferta manual já foi postada
-        if not manual and ant and datetime.fromisoformat(ant["quando"]) > limite and (p is None or ant["preco"] is None or p >= ant["preco"]):
-            continue  # já postado na semana por preço igual ou menor
+        repetida = not manual and ant and (p is None or ant["preco"] is None or p >= ant["preco"])
+        if repetida and datetime.fromisoformat(ant["quando"]) > reprise_lim:
+            continue  # já postado há pouco por preço igual ou menor
         item = {"chave": k, "preco": p, "legenda": legenda, "imagem": os.path.relpath(png, PASTA), "criado": criado.isoformat()}
+        if repetida:  # reprise: só sai quando não há oferta nova (ver enviar)
+            item["reprise"] = ant["quando"]
         if manual:  # oferta mandada pelo Clayton fura a fila (depois das outras manuais)
             item["manual"] = True
             fila.insert(sum(1 for i in fila if i.get("manual")), item)
@@ -110,16 +113,23 @@ def loja_item(item):
     return m.group(1) if m else ""
 
 
-def proximo_indice(fila, estado):
+def proximo_indice(fila, estado, cfg=None):
     """Manual primeiro. Senão, revezamento entre lojas: a primeira oferta da loja que está há mais
     tempo sem post. Sem isso, a loja que põe mais ofertas no topo da fila a cada coleta (KaBuM)
     empurra as outras para baixo até elas vencerem sem nunca serem postadas."""
     if fila[0].get("manual"):
         return 0
+    novas = [i for i, it in enumerate(fila) if not it.get("reprise")]
+    if not novas:
+        # só reprises: a postada há mais tempo, e no máximo 1 a cada reprise_intervalo_min
+        ult = estado.get("ultima_reprise")
+        if ult and agora() - datetime.fromisoformat(ult) < timedelta(minutes=(cfg or {}).get("reprise_intervalo_min", 15)):
+            return None
+        return min(range(len(fila)), key=lambda i: fila[i]["reprise"])
     vez = estado.get("lojas_ultimo_post", {})
     primeiro = {}
-    for i, it in enumerate(fila):
-        primeiro.setdefault(loja_item(it), i)
+    for i in novas:
+        primeiro.setdefault(loja_item(fila[i]), i)
     loja = min(primeiro, key=lambda l: (vez.get(l, ""), primeiro[l]))
     return primeiro[loja]
 
@@ -139,10 +149,15 @@ def enviar(cfg):
     if ult and agora() - datetime.fromisoformat(ult) < timedelta(minutes=cfg["intervalo_min"]):
         salvar("fila.json", fila); print("Aguardando intervalo entre posts."); return
 
-    item = fila.pop(proximo_indice(fila, estado))
+    idx = proximo_indice(fila, estado, cfg)
+    if idx is None:  # só reprises e ainda não deu o intervalo delas
+        salvar("fila.json", fila); return
+    item = fila.pop(idx)
     ok = publicar(cfg, item)
     if ok:
         enviados[item["chave"]] = {"quando": agora().isoformat(), "preco": item["preco"]}
+        if item.get("reprise"):
+            estado["ultima_reprise"] = agora().isoformat()
         estado["ultimo_envio"] = agora().isoformat()
         estado.setdefault("lojas_ultimo_post", {})[loja_item(item)] = agora().isoformat()
     else:

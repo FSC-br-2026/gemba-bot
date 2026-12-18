@@ -47,7 +47,8 @@
     "shopee": "buscas na API de afiliados da Shopee; lojas: 1 = Shopee Mall (oficial), 2 = Indicada, 4 = Indicada+ (use [1] para só lojas oficiais); credenciais nos segredos SHOPEE_APP_ID e SHOPEE_SECRET"
   },
   "max_por_grupo": 15,
-  "nao_repetir_dias": 1,
+  "reprise_horas": 12,
+  "reprise_por_coleta": 3,
   "historico_min_dias": 60,
   "shopee": {
     "ativo": true,
