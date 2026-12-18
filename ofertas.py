@@ -468,21 +468,33 @@ def main():
         it["situacao"] = situacao_historico(it)
     boas = [it for it in itens if desconto(it) >= cfg["desconto_minimo_pct"] or it["situacao"] == "minimo"]
     boas.sort(key=lambda it: (it["situacao"] == "minimo", it["situacao"] in ("perto", "baixou"), desconto(it)), reverse=True)
-    # tira antes da seleção o que já está na fila ou já foi postado sem baixar o preço,
-    # senão as mesmas 40 melhores ocupam todas as vagas e o bot fica sem nada novo para postar
+    # tira antes da seleção o que já está na fila ou foi postado há pouco sem baixar o preço,
+    # senão as mesmas 40 melhores ocupam todas as vagas e o bot fica sem nada novo para postar.
+    # Oferta já postada (mesmo preço) volta como "reprise" depois de reprise_horas: o bot só
+    # posta reprise quando não há oferta nova, e no máximo 1 a cada reprise_intervalo_min.
+    # (17/12: com "não repetir por 1 dia" o bot postou as ~110 boas ofertas entre 12h e 16h e
+    # ficou mudo das 19h até o dia seguinte.)
     fila = {i.get("chave") for i in ler_json("fila.json", [])}
     enviados = ler_json("enviados.json", {})
-    limite = datetime.now(BRT) - timedelta(days=cfg.get("nao_repetir_dias", 1))
+    reprise_lim = datetime.now(BRT) - timedelta(hours=cfg.get("reprise_horas", 12))
     hora = datetime.now(BRT).strftime("%Hh%M")
 
     def ja_postado(it):
         k = chave_post(montar_post(it, cfg, hora))
+        if k in fila:
+            return True
         ant = enviados.get(k)
-        return k in fila or bool(ant and datetime.fromisoformat(ant["quando"]) > limite
-                                 and ant.get("preco") is not None and it["preco"] >= ant["preco"])
+        repetida = bool(ant and ant.get("preco") is not None and it["preco"] >= ant["preco"])
+        it["reprise"] = repetida
+        it["postado_em"] = ant["quando"] if repetida else ""
+        return repetida and datetime.fromisoformat(ant["quando"]) > reprise_lim
 
     n_boas = len(boas)
     boas = [it for it in boas if not ja_postado(it)]
+    # ofertas novas primeiro; reprises (as postadas há mais tempo primeiro) só preenchem poucas vagas
+    novas = [it for it in boas if not it["reprise"]]
+    reprises = sorted((it for it in boas if it["reprise"]), key=lambda it: it["postado_em"])
+    boas = novas + reprises[:cfg.get("reprise_por_coleta", 3)]
     # no máximo max_por_grupo por categoria, para variar
     # (cada loja tem as suas vagas, para a Shopee não tomar o lugar da KaBuM e vice-versa)
     # e o teto de ofertas por coleta também é por loja (a KaBuM sozinha enchia as 40 vagas)
@@ -503,7 +515,7 @@ def main():
     with open(f"{PASTA}/mensagem_{HOJE}.txt", "w", encoding="utf-8") as f:
         f.write(msg)
     n_min = sum(1 for it in itens if it["situacao"] == "minimo")
-    print(f"{len(itens)} produtos monitorados, {n_boas} boas ofertas ({len(boas)} ainda não postadas), {n_min} no menor preço histórico, "
+    print(f"{len(itens)} produtos monitorados, {n_boas} boas ofertas ({len(novas)} ainda não postadas, {len(reprises)} para reprise), {n_min} no menor preço histórico, "
           f"{len(final)} na mensagem. Artes e legendas em: {pasta_posts}")
     print(msg)
 
