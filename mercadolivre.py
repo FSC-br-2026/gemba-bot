@@ -117,14 +117,20 @@ def coletar(cfg, O):
                 alvos.append(c)
         time.sleep(0.2)
     excluir = [w.lower() for w in cfg.get("excluir_palavras", [])]
-    itens, erros = [], 0
+    sonda(token, alvos)
+    itens, erros, seguidos = [], 0, 0
     for c in alvos[: cfg.get("max_produtos", 150)]:
+        if seguidos >= 8 and not itens:
+            print("[ml] 8 recusas seguidas e nenhum produto: parando o Mercado Livre nesta coleta.", file=sys.stderr)
+            break
         try:
             it = ml_produto(c, token) if c.get("type") == "PRODUCT" else ml_anuncio(c["id"], token)
+            seguidos = 0
         except Exception as e:  # noqa
             erros += 1
+            seguidos += 1
             if erros <= 3:
-                print(f"[ml] {c.get('type')} {c['id']}: {e}", file=sys.stderr)
+                print(f"[ml] {c.get('type')} {c['id']}: {_erro(e)}", file=sys.stderr)
             it = None
         if it:
             it["grupo"] = ml_grupo(it["nome"])
@@ -136,6 +142,37 @@ def coletar(cfg, O):
     print(f"[ml] {len(alvos)} mais vendidos em Games, {len(itens)} no foco do canal (PS/Nintendo), {erros} sem resposta.",
           file=sys.stderr)
     return itens
+
+
+def _erro(e):
+    """Erro HTTP com o corpo da resposta (o ML explica ali o motivo da recusa)."""
+    corpo = ""
+    if hasattr(e, "read"):
+        try:
+            corpo = e.read().decode("utf-8", "replace")[:200]
+        except Exception:  # noqa
+            pass
+    return f"{e} {corpo}".strip()
+
+
+def sonda(token, alvos):
+    """Uma linha por endpoint, para saber o que o token do app pode ler (o ML muda isso sem aviso)."""
+    prod = next((c["id"] for c in alvos if c.get("type") == "PRODUCT"), None)
+    item = next((c["id"] for c in alvos if c.get("type") == "ITEM"), None)
+    tipos = sorted({c.get("type") for c in alvos})
+    print(f"[ml] sonda: tipos nos mais vendidos = {tipos}", file=sys.stderr)
+    caminhos = []
+    if prod:
+        caminhos += [f"/products/{prod}", f"/products/{prod}/items?limit=1"]
+    if item:
+        caminhos += [f"/items/{item}", f"/items?ids={item}", f"/items/bulk?ids={item}"]
+    caminhos += ["/users/me", "/sites/MLB/search?category=MLB1144&limit=1"]
+    for cam in caminhos:
+        try:
+            r = ml_get(cam, token)
+            print(f"[ml] sonda {cam}: OK {json.dumps(r, ensure_ascii=False)[:120]}", file=sys.stderr)
+        except Exception as e:  # noqa
+            print(f"[ml] sonda {cam}: {_erro(e)}", file=sys.stderr)
 
 
 def _ml_item(id_, nome, preco, de, url, imagem, frete_gratis, disponivel=True):
