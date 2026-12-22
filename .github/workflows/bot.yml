@@ -74,7 +74,7 @@ jobs:
           ML_CLIENT_ID: ${{ secrets.ML_CLIENT_ID }}
           ML_CLIENT_SECRET: ${{ secrets.ML_CLIENT_SECRET }}
 
-      - name: Publica 1 oferta a cada 5 a 8 min e coleta de novo a cada 10 min
+      - name: Publica 1 oferta a cada 1 a 2 min e coleta de novo a cada 10 min
         if: steps.h.outputs.ativo == 'true'
         timeout-minutes: 60
         run: python3 bot.py ciclo ${{ steps.h.outputs.minutos }}

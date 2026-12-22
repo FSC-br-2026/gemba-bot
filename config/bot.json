@@ -3,8 +3,10 @@
   "pasta_posts": "",
   "janela_inicio": "06:00",
   "janela_fim": "23:30",
-  "intervalo_min": 5,
-  "nao_repetir_dias": 1,
+  "intervalo_min": 1,
+  "reprise_horas": 12,
+  "reprise_intervalo_min": 15,
+  "reprise_por_coleta": 3,
   "telegram": {
     "ativo": true,
     "token": "",
@@ -33,14 +35,15 @@
     "whatsapp.destinos": "ids dos grupos (terminam em @g.us) ou do canal (terminam em @newsletter)",
     "intervalo_min": "minutos entre um post e outro",
     "pausa_min": "minutos entre um post e outro (sorteado entre os dois valores)",
-    "nao_repetir_dias": "dias até poder repostar a mesma oferta (antes, só se o preço cair)",
+    "reprise_horas": "horas até a mesma oferta (mesmo preço) poder voltar ao canal; se o preço cair, posta na hora",
+    "reprise_intervalo_min": "reprise só sai quando não há oferta nova, e no máximo 1 a cada X min",
     "validade_min": "oferta mais velha que isso sai da fila sem ser postada (cupom/preço podem ter acabado)",
     "coleta_min": "minutos entre uma coleta e outra durante a rodada"
   },
   "pausa_min": [
-    5,
-    8
+    1,
+    2
   ],
-  "validade_min": 45,
+  "validade_min": 180,
   "coleta_min": 10
 }

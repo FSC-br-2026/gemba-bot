@@ -33,11 +33,13 @@ PADRAO = {
                          "secundaria", "secundária", "psn", "envio imediato via", "download", "pendrive",
                          "desbloqueado", "destravado", "replica", "réplica", "paralelo", "similar",
                          "compativel", "compatível", "kit 2", "kit com", "escolha", "lote", "carregador",
-                         "dock", "base de", "suporte", "case", "capa", "pelicula", "película", "grip", "cabo"],
+                         "dock", "base de", "portal", "ps2", "playstation 2", "ps3", "playstation 3", "ps1", "retro", "usado", "suporte", "case", "capa", "pelicula", "película", "grip", "cabo"],
     "lojas": [1, 2, 4],          # tipo de loja: 1 = Shopee Mall (oficial), 2 = Indicado, 4 = Indicado+
     "nota_minima": 4.6,
     "vendas_minimas": 5,
     "max_por_grupo": 4,
+    "buscas_por_coleta": 6,
+    "tempo_max_seg": 180,
 }
 
 
@@ -118,31 +120,60 @@ def valido(it, c):
     return True
 
 
-def coletar(cfg):
-    """Lista de ofertas no mesmo formato da KaBuM (ofertas.py). Vazia se não houver credenciais."""
+def coletar(cfg, pasta=None):
+    """Lista de ofertas no mesmo formato da KaBuM (ofertas.py). Vazia se não houver credenciais.
+
+    A API responde "System Error" (10000) com frequência quando é chamada em sequência, e cada
+    falha pede uma espera. Para a coleta (a cada 10 min) não demorar, cada coleta faz só
+    "buscas_por_coleta" buscas, em rodízio (posição guardada em shopee_rodizio.json na pasta de dados),
+    e para de tentar quando passa de "tempo_max_seg".
+    """
     c = _cfg(cfg)
     if not c["ativo"] or not os.environ.get("SHOPEE_APP_ID") or not os.environ.get("SHOPEE_SECRET"):
         print("[shopee] sem credenciais (segredos SHOPEE_APP_ID e SHOPEE_SECRET): pulando.", file=sys.stderr)
         return []
     c["excluir_palavras"] = list(c["excluir_palavras"]) + list(cfg.get("excluir_palavras", []))
-    vistos, brutos = {}, 0
-    for grupo, termo in c["buscas"].items():
-        for ordem in (2, 1):
+    tarefas = [(g, t, o) for g, t in c["buscas"].items() for o in (2, 1)]
+    n = min(len(tarefas), int(c.get("buscas_por_coleta", 6)))
+    arq_rodizio = os.path.join(pasta, "shopee_rodizio.json") if pasta else None
+    try:
+        inicio = json.load(open(arq_rodizio))["proxima"] % len(tarefas) if arq_rodizio else 0
+    except Exception:  # noqa
+        inicio = 0
+    limite = time.time() + float(c.get("tempo_max_seg", 180))
+    vistos, brutos, ok, feitas = {}, 0, 0, 0
+    for k in range(n):
+        if time.time() > limite:
+            break
+        grupo, termo, ordem = tarefas[(inicio + k) % len(tarefas)]
+        feitas += 1
+        nodes, erro = None, None
+        for tentativa in range(3):
             try:
                 nodes = buscar(termo, ordem)
+                break
             except Exception as e:  # noqa
-                print(f"[shopee] falha em {termo!r}: {e}", file=sys.stderr)
-                continue
+                erro = e
+                if time.time() + 8 * (tentativa + 1) > limite:
+                    break
+                time.sleep(8 * (tentativa + 1))
+        if nodes is None:
+            print(f"[shopee] falha em {termo!r} (ordem {ordem}): {erro}", file=sys.stderr)
+        else:
+            ok += 1
             brutos += len(nodes)
             for p in nodes:
                 it = normalizar(p, grupo)
                 if it["id"] not in vistos and valido(it, c):
                     vistos[it["id"]] = it
-            time.sleep(1)
+        time.sleep(3)
+    if arq_rodizio:
+        with open(arq_rodizio, "w") as f:
+            json.dump({"proxima": (inicio + feitas) % len(tarefas)}, f)
     for it in vistos.values():
         for k in [k for k in it if k.startswith("_")]:
             del it[k]
-    print(f"[shopee] {brutos} anúncios vistos, {len(vistos)} aprovados nos filtros.", file=sys.stderr)
+    print(f"[shopee] {ok}/{feitas} buscas ok, {brutos} anúncios vistos, {len(vistos)} aprovados nos filtros.", file=sys.stderr)
     return list(vistos.values())
 
 

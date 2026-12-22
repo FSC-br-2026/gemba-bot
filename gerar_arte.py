@@ -12,8 +12,9 @@ dados.json:
   "desconto": "26%",
   "condicao": "à vista no Pix",   # opcional
   "parcelas": "ou 10x de R$ 39,90 sem juros",  # opcional
-  "loja": "KaBuM!",
-  "historico": "menor",          # "menor", "perto" ou vazio
+  "loja": "KaBuM!",               # vira a logo de assets/lojas/ (nome sem acento/espaço)
+  "historico": "menor",          # "menor", "perto", "baixou" ou vazio
+  "cupom": "TIOLOGAN",           # opcional: tíquete "USE O CUPOM" no canto do cartão
   "recorte": [0.23, 0, 1, 1]      # opcional: corta a foto (frações)
 }
 """
@@ -25,6 +26,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 LOGO = os.path.join(AQUI, "assets", "logo_gemba.png")
+LOGOS_LOJAS = os.path.join(AQUI, "assets", "lojas")
 FONTES = os.path.join(AQUI, "assets", "fonts") if os.path.isdir(os.path.join(AQUI, "assets", "fonts")) else "/usr/share/fonts/opentype/inter/"
 
 W = H = 1080
@@ -66,6 +68,33 @@ def logo_recortado():
     im = Image.open(LOGO).convert("RGBA")
     alfa = im.split()[3].point(lambda v: 255 if v > 200 else 0)
     return im.crop(alfa.getbbox())
+
+
+def logo_da_loja(loja):
+    """Logo da loja em assets/lojas/ (kabum.png, amazon.png, shopee.png, mercadolivre.png) ou None."""
+    chave = "".join(c for c in (loja or "").lower() if c.isalnum())
+    for nome in os.listdir(LOGOS_LOJAS) if os.path.isdir(LOGOS_LOJAS) else []:
+        base = os.path.splitext(nome)[0]
+        if base and chave.startswith(base):
+            return Image.open(os.path.join(LOGOS_LOJAS, nome)).convert("RGBA")
+    return None
+
+
+def selo_da_loja(img, loja, x1, y0):
+    """Cartão branco com a logo da loja, alinhado à direita em x1. Sem logo, escreve o nome."""
+    dr = ImageDraw.Draw(img)
+    logo = logo_da_loja(loja)
+    if logo is None:
+        dr.text((x1, y0 + 8), (loja or "").upper(), font=fonte("Inter-Black.otf", 34), fill=LARANJA, anchor="ra")
+        return
+    max_w, max_h = 210, 50
+    k = min(max_w / logo.width, max_h / logo.height)
+    logo = logo.resize((round(logo.width * k), round(logo.height * k)), Image.LANCZOS)
+    px, py = 22, 12
+    w, h = logo.width + 2 * px, max_h + 2 * py
+    x0 = x1 - w
+    dr.rounded_rectangle((x0, y0, x1, y0 + h), 14, fill=BRANCO)
+    img.paste(logo, (x0 + px, y0 + (h - logo.height) // 2), logo)
 
 
 def gerar(d, saida):
@@ -112,8 +141,8 @@ def gerar(d, saida):
 
     # Selo de histórico (canto superior direito do cartão)
     hist = d.get("historico", "")
-    if hist in ("menor", "perto"):
-        txt = "MENOR PREÇO HISTÓRICO" if hist == "menor" else "PERTO DO MÍNIMO"
+    if hist in ("menor", "perto", "baixou"):
+        txt = {"menor": "MENOR PREÇO HISTÓRICO", "perto": "PERTO DO MÍNIMO", "baixou": "BAIXOU DE PREÇO"}[hist]
         f_h = fonte("Inter-Black.otf", 28)
         tw = dr.textlength(txt, font=f_h)
         x1, y0 = cx1 - 28, cy0 + 28
@@ -121,6 +150,22 @@ def gerar(d, saida):
         cor = LARANJA if hist == "menor" else ROXO
         dr.rounded_rectangle((x0, y0, x1, y0 + 52), 12, fill=cor)
         dr.text(((x0 + x1) / 2, y0 + 26), txt, font=f_h, fill=FUNDO if hist == "menor" else BRANCO, anchor="mm")
+
+    # Cupom (canto inferior esquerdo do cartão), estilo tíquete
+    if d.get("cupom"):
+        f_c1 = fonte("Inter-Bold.otf", 26)
+        f_c2 = fonte("Inter-Black.otf", 40)
+        t1, t2 = "USE O CUPOM", d["cupom"].upper()
+        w1, w2 = dr.textlength(t1, font=f_c1), dr.textlength(t2, font=f_c2)
+        x0, y1 = cx0 + 28, cy1 - 28
+        y0 = y1 - 72
+        x1 = x0 + 24 + w1 + 36 + w2 + 28
+        dr.rounded_rectangle((x0, y0, x1, y1), 14, fill=LARANJA)
+        dr.text((x0 + 24, (y0 + y1) / 2), t1, font=f_c1, fill=FUNDO, anchor="lm")
+        xs = x0 + 24 + w1 + 18
+        for yy in range(int(y0) + 8, int(y1) - 8, 12):  # picote
+            dr.line((xs, yy, xs, yy + 6), fill=FUNDO, width=3)
+        dr.text((xs + 18, (y0 + y1) / 2), t2, font=f_c2, fill=FUNDO, anchor="lm")
 
     # Faixa de preço
     base = 790
@@ -149,8 +194,7 @@ def gerar(d, saida):
     partes = [p for p in (d.get("condicao"), d.get("parcelas")) if p]
     if partes:
         dr.text((56, base + 200), "  ·  ".join(partes), font=f_inf, fill=CINZA)
-    f_loja = fonte("Inter-Black.otf", 34)
-    dr.text((W - 48, base + 8), d.get("loja", "").upper(), font=f_loja, fill=LARANJA, anchor="ra")
+    selo_da_loja(img, d.get("loja", ""), W - 48, base)
 
     # Faixa do topo: logo + convite
     logo = logo_recortado()

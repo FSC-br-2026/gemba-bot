@@ -101,7 +101,79 @@ def kabum_normalizar(p, agora_ts):
         "disponivel": bool(p.get("available")),
         "vendedor": p.get("sellerName", ""),
         "parcelas": p.get("maxInstallment") or "",
+        "cupom": kabum_cupom_do_selo(p.get("stamps")),
     }
+
+
+# ---------------- Cupons (KaBuM) ----------------
+# A KaBuM marca na busca os produtos com cupom por um selo "CUPOM XYZ". O valor do cupom
+# (ex.: "ganhe 45% OFF neste item") só aparece na página do produto, então ela é lida uma vez
+# e guardada em cupons_kabum.json (no estado) por algumas horas.
+def kabum_cupom_do_selo(stamps):
+    t = ((stamps or {}).get("title") or "").strip()
+    m = re.match(r"(?i)cupom\s*:?\s*([A-Z0-9_-]{3,30})$", t)
+    return {"codigo": m.group(1).upper()} if m else None
+
+
+def valor_do_cupom(texto):
+    """Lê "45% OFF" / "R$ 50 OFF" / "R$ 50 de desconto" do texto do selo. Devolve ("pct"|"reais", valor) ou None."""
+    m = re.search(r"(\d{1,2}(?:[.,]\d+)?)\s*%\s*(?:OFF|de desconto)", texto, re.I)
+    if m:
+        return "pct", float(m.group(1).replace(",", "."))
+    m = re.search(r"R\$\s*([\d.]+(?:,\d{2})?)\s*(?:OFF|de desconto)", texto, re.I)
+    if m:
+        return "reais", float(m.group(1).replace(".", "").replace(",", "."))
+    return None
+
+
+def kabum_detalhe_cupom(code):
+    url = f"https://www.kabum.com.br/produto/{code}"
+    html = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}),
+                                  timeout=30).read().decode("utf-8", "replace")
+    m = re.search(r'"stamps":(\{[^{}]*"title":"[^"]*"[^{}]*\})', html)
+    return json.loads(m.group(1)) if m else {}
+
+
+def aplicar_cupons(itens, cfg):
+    """Para cada item com selo de cupom: descobre o valor e calcula o preço final com o cupom."""
+    cc = cfg.get("cupons") or {}
+    if cc.get("ativo", True) is False:
+        for it in itens:
+            it["cupom"] = None
+        return
+    cache = ler_json("cupons_kabum.json", {})
+    agora = int(time.time())
+    validade = cc.get("cache_horas", 6) * 3600
+    buscas, max_buscas = 0, cc.get("max_paginas_por_coleta", 15)
+    for it in itens:
+        cup = it.get("cupom")
+        if not cup or not it["id"].startswith("kabum:"):
+            continue
+        code = it["id"].split(":", 1)[1]
+        c = cache.get(code)
+        if not c or c.get("codigo") != cup["codigo"] or agora - c.get("quando", 0) > validade:
+            if buscas >= max_buscas:
+                continue  # sem o valor ainda: na próxima coleta ele é lido
+            buscas += 1
+            try:
+                st = kabum_detalhe_cupom(code)
+            except Exception as e:  # noqa
+                print(f"[cupom] {it['id']}: {e}", file=sys.stderr)
+                continue
+            c = {"codigo": cup["codigo"], "texto": (st.get("description") or "").strip(), "quando": agora}
+            cache[code] = c
+            time.sleep(1)
+        v = valor_do_cupom(c.get("texto", ""))
+        if not v:
+            continue  # cupom sem valor conhecido: posta com o preço normal e só avisa do cupom
+        tipo, val = v
+        final = it["preco"] * (1 - val / 100) if tipo == "pct" else it["preco"] - val
+        if 0 < final < it["preco"]:
+            cup.update({"tipo": tipo, "valor": val, "preco_sem_cupom": it["preco"]})
+            it["preco"] = round(final, 2)
+    # esquece cupons antigos para o arquivo não crescer sem fim
+    cache = {k: v for k, v in cache.items() if agora - v.get("quando", 0) <= 7 * 86400}
+    salvar_json("cupons_kabum.json", cache)
 
 
 def link_afiliado(item, cfg):
@@ -129,6 +201,7 @@ def atualizar_historico(hist, item):
         "primeiro_visto": HOJE, "min_preco": item["preco"], "min_data": HOJE, "precos": {},
     })
     anterior_min, anterior_data = h["min_preco"], h["min_data"]
+    anteriores = {d: v for d, v in h["precos"].items() if d != HOJE}
     h["nome"], h["url"] = item["nome"], item["url"]
     h["precos"][HOJE] = min(item["preco"], h["precos"].get(HOJE, 1e12))
     if item["preco"] < h["min_preco"]:
@@ -139,6 +212,11 @@ def atualizar_historico(hist, item):
     item["hist_min_anterior"] = anterior_min if dias > 1 else None
     item["hist_min_data_anterior"] = anterior_data if dias > 1 else None
     item["no_menor_preco"] = dias > 1 and item["preco"] <= anterior_min
+    item["hist_max_anterior"] = max(anteriores.values()) if anteriores else None
+    # último preço diferente do atual (para "Estava R$ X até dd/mm")
+    ultimo = next(((d, v) for d, v in sorted(anteriores.items(), reverse=True) if abs(v - item["preco"]) > 0.01), None)
+    item["hist_ultimo_diferente"] = ultimo
+    item["hist_monitorado_dias"] = (datetime.strptime(HOJE, "%Y-%m-%d") - datetime.strptime(h["primeiro_visto"], "%Y-%m-%d")).days
     return item
 
 
@@ -159,16 +237,43 @@ def selo_formato(it):
     return next((v for k, v in SELOS.items() if it["grupo"].startswith(k)), "[Mídia Física]")
 
 
+# Só chamamos de "MENOR PREÇO HISTÓRICO" quando dá para afirmar isso com honestidade:
+# o histórico é só o que o próprio bot viu (começou em 09/12/2026), então exige
+# - um tempo mínimo de acompanhamento (HIST_MIN_DIAS, config "historico_min_dias"), e
+# - que o preço tenha variado: um produto que sempre custou o mesmo não está "no menor preço",
+#   está no preço de sempre (era o caso do Wolverine a R$ 319,99 parado há 9 dias).
+# Antes disso, se o preço caiu de verdade, o selo é "BAIXOU DE PREÇO" (fato que dá para provar).
+HIST_MIN_DIAS = 60
+VARIACAO_MIN = 0.05   # o preço precisa ter estado pelo menos 5% acima do atual em algum dia
+QUEDA_MIN = 0.03      # "baixou" só se caiu pelo menos 3% em relação ao último preço diferente
+
+
+def configurar_historico(cfg):
+    global HIST_MIN_DIAS
+    HIST_MIN_DIAS = int(cfg.get("historico_min_dias", HIST_MIN_DIAS))
+
+
 def situacao_historico(it):
-    """'minimo', 'perto' (até 5% acima) ou None."""
-    m = it["hist_min_anterior"]
+    """'minimo', 'perto' (até 5% acima), 'baixou' (caiu desde a última vez que vimos) ou None."""
+    m, preco = it.get("hist_min_anterior"), it["preco"]
     if not m:
         return None
-    if it["preco"] <= m:
-        return "minimo"
-    if it["preco"] <= m * 1.05:
-        return "perto"
+    mx = it.get("hist_max_anterior") or 0
+    variou = mx >= preco * (1 + VARIACAO_MIN)
+    if variou and it.get("hist_monitorado_dias", 0) >= HIST_MIN_DIAS:
+        if preco <= m:
+            return "minimo"
+        if preco <= m * 1.05:
+            return "perto"
+    ult = it.get("hist_ultimo_diferente")
+    if ult and preco <= ult[1] * (1 - QUEDA_MIN) and preco <= m:
+        return "baixou"
     return None
+
+
+def dia_mes(data):
+    d = datetime.strptime(data, "%Y-%m-%d")
+    return f"{d.day:02d}/{MESES[d.month - 1]}"
 
 
 def nome_curto(nome):
@@ -181,6 +286,8 @@ def bullets(it):
     if it.get("bullets"):  # ofertas manuais: tópicos escritos pelo Clayton
         return it["bullets"][:2]
     b = []
+    if it.get("cupom"):
+        b.append("Cupom com quantidade limitada: pode acabar a qualquer momento")
     if it.get("oferta_ate"):
         b.append("Oferta da loja até " + datetime.fromtimestamp(it["oferta_ate"], BRT).strftime("%d/%m às %Hh"))
     vend = (it.get("vendedor") or "").strip()
@@ -196,6 +303,9 @@ def montar_post(it, cfg, hora):
     de, por = it["de"], it["preco"]
     pct = round(100 * (1 - por / de)) if de > por * 1.01 else 0
     pix = " no Pix" if it.get("parcelas") and it.get("pix", True) else ""
+    cup = it.get("cupom") or {}
+    if cup.get("preco_sem_cupom"):
+        pix += " com cupom"
     linha_preco = f"De ~{brl(de)}~ por *{brl(por)}*{pix} ({pct}% OFF)" if pct else f"Por *{brl(por)}*{pix}"
     b = bullets(it)
     L = []
@@ -203,11 +313,17 @@ def montar_post(it, cfg, hora):
         L += ["🏆 *MENOR PREÇO HISTÓRICO*", f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']}"]
     elif sit == "perto":
         L += ["📉 _PERTO DO MÍNIMO_", f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']}"]
+    elif sit == "baixou":
+        L += ["📉 *BAIXOU DE PREÇO*", f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']}"]
     else:
         emoji = "💳" if "Gift" in selo_formato(it) else "🎮"
         L += [f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']} {emoji}"]
     L += ["", linha_preco]
-    if it.get("parcelas"):
+    if cup:
+        L.append(f"🎟️ Use o cupom: *{cup['codigo']}*")
+    if cup.get("preco_sem_cupom"):
+        L.append(f"Sem cupom: {brl(cup['preco_sem_cupom'])}{' no Pix' if it.get('parcelas') else ''}")
+    elif it.get("parcelas"):
         L.append(f"ou {it['parcelas']} sem juros")
     if sit == "minimo":
         if por < it["hist_min_anterior"]:
@@ -216,6 +332,9 @@ def montar_post(it, cfg, hora):
             L.append(f"📉 Empata com o menor preço já registrado ({mes_ano(it['hist_min_data_anterior'])}).")
     elif sit == "perto":
         L.append(f"Menor preço registrado: {brl(it['hist_min_anterior'])} em {mes_ano(it['hist_min_data_anterior'])}.")
+    elif sit == "baixou":
+        d_ult, v_ult = it["hist_ultimo_diferente"]
+        L.append(f"📉 Estava {brl(v_ult)} em {dia_mes(d_ult)}.")
     L += [f"- {x}" for x in b]
     L += ["", f"🛒 {it.get('link_curto') or link_afiliado(it, cfg)}"]
     if cfg.get("convite"):
@@ -290,14 +409,20 @@ def gerar_posts(final, cfg):
         de, por = it["de"], it["preco"]
         pct = round(100 * (1 - por / de)) if de > por * 1.01 else 0
         sit = situacao_historico(it)
+        cup = it.get("cupom") or {}
         dados = {
             "foto": foto, "selo": selo_formato(it).strip("[]").upper(),
             "preco_de": brl(de) if pct else "", "preco_por": brl(por),
             "desconto": f"{pct}%" if pct else "",
             "condicao": "à vista no Pix" if it.get("parcelas") else "",
             "parcelas": f"ou {it['parcelas']} sem juros" if it.get("parcelas") else "",
-            "loja": it["loja"], "historico": {"minimo": "menor", "perto": "perto"}.get(sit, ""),
+            "loja": it["loja"], "historico": {"minimo": "menor", "perto": "perto", "baixou": "baixou"}.get(sit, ""),
         }
+        if cup:
+            dados["cupom"] = cup["codigo"]
+        if cup.get("preco_sem_cupom"):
+            dados["condicao"] = ("no Pix " if it.get("parcelas") else "") + "com cupom"
+            dados["parcelas"] = "sem cupom " + brl(cup["preco_sem_cupom"])
         with open(nome + ".json", "w", encoding="utf-8") as f:
             json.dump(dados, f, ensure_ascii=False)
         with open(nome + ".txt", "w", encoding="utf-8") as f:
@@ -312,6 +437,7 @@ def gerar_posts(final, cfg):
 
 def main():
     cfg = ler_json("config.json", {})
+    configurar_historico(cfg)
     hist = ler_json("historico.json", {})
     agora = int(time.time())
     vistos = {}
@@ -324,7 +450,7 @@ def main():
         time.sleep(2)
     try:
         import shopee  # API de afiliados da Shopee (pula sozinha sem os segredos)
-        for it in shopee.coletar(cfg):
+        for it in shopee.coletar(cfg, PASTA):
             vistos.setdefault(it["id"], it)
     except Exception as e:  # noqa
         print(f"[shopee] coleta falhou: {e}", file=sys.stderr)
@@ -337,6 +463,11 @@ def main():
         print(f"[ml] coleta falhou: {e}", file=sys.stderr)
     itens = [atualizar_historico(hist, it) for it in vistos.values()]
     salvar_json("historico.json", hist)
+    # cupom depois do histórico: o histórico guarda o preço normal da loja (cupom acaba rápido)
+    try:
+        aplicar_cupons(itens, cfg)
+    except Exception as e:  # noqa
+        print(f"[cupom] falhou: {e}", file=sys.stderr)
 
     def desconto(it):
         return 100 * (1 - it["preco"] / it["de"]) if it["de"] > 0 else 0
@@ -346,41 +477,54 @@ def main():
     boas = [it for it in itens if desconto(it) >= cfg["desconto_minimo_pct"] or it["situacao"] == "minimo"]
     # sem o link de afiliado (matt_word/matt_tool), o Mercado Livre só alimenta o histórico de preços
     boas = [it for it in boas if it["loja"] != "Mercado Livre" or it.get("link_afiliado")]
-    boas.sort(key=lambda it: (it["situacao"] == "minimo", it["situacao"] == "perto", desconto(it)), reverse=True)
-    # tira antes da seleção o que já está na fila ou já foi postado sem baixar o preço,
-    # senão as mesmas 40 melhores ocupam todas as vagas e o bot fica sem nada novo para postar
+    boas.sort(key=lambda it: (it["situacao"] == "minimo", it["situacao"] in ("perto", "baixou"), desconto(it)), reverse=True)
+    # tira antes da seleção o que já está na fila ou foi postado há pouco sem baixar o preço,
+    # senão as mesmas 40 melhores ocupam todas as vagas e o bot fica sem nada novo para postar.
+    # Oferta já postada (mesmo preço) volta como "reprise" depois de reprise_horas: o bot só
+    # posta reprise quando não há oferta nova, e no máximo 1 a cada reprise_intervalo_min.
+    # (17/12: com "não repetir por 1 dia" o bot postou as ~110 boas ofertas entre 12h e 16h e
+    # ficou mudo das 19h até o dia seguinte.)
     fila = {i.get("chave") for i in ler_json("fila.json", [])}
     enviados = ler_json("enviados.json", {})
-    limite = datetime.now(BRT) - timedelta(days=cfg.get("nao_repetir_dias", 1))
+    reprise_lim = datetime.now(BRT) - timedelta(hours=cfg.get("reprise_horas", 12))
     hora = datetime.now(BRT).strftime("%Hh%M")
 
     def ja_postado(it):
         k = chave_post(montar_post(it, cfg, hora))
+        if k in fila:
+            return True
         ant = enviados.get(k)
-        return k in fila or bool(ant and datetime.fromisoformat(ant["quando"]) > limite
-                                 and ant.get("preco") is not None and it["preco"] >= ant["preco"])
+        repetida = bool(ant and ant.get("preco") is not None and it["preco"] >= ant["preco"])
+        it["reprise"] = repetida
+        it["postado_em"] = ant["quando"] if repetida else ""
+        return repetida and datetime.fromisoformat(ant["quando"]) > reprise_lim
 
     n_boas = len(boas)
     boas = [it for it in boas if not ja_postado(it)]
+    # ofertas novas primeiro; reprises (as postadas há mais tempo primeiro) só preenchem poucas vagas
+    novas = [it for it in boas if not it["reprise"]]
+    reprises = sorted((it for it in boas if it["reprise"]), key=lambda it: it["postado_em"])
+    boas = novas + reprises[:cfg.get("reprise_por_coleta", 3)]
     # no máximo max_por_grupo por categoria, para variar
     # (cada loja tem as suas vagas, para a Shopee não tomar o lugar da KaBuM e vice-versa)
-    por_grupo, final = {}, []
+    # e o teto de ofertas por coleta também é por loja (a KaBuM sozinha enchia as 40 vagas)
+    por_grupo, por_loja, final = {}, {}, []
     for it in boas:
         g = (it["loja"], it["grupo"])
-        loja_cfg = {"Shopee": "shopee", "Mercado Livre": "mercadolivre"}.get(it["loja"])
-        maximo = (cfg.get(loja_cfg) or {}).get("max_por_grupo", 4) if loja_cfg else cfg.get("max_por_grupo", 3)
-        if por_grupo.get(g, 0) < maximo:
+        loja_cfg = cfg.get({"Shopee": "shopee", "Mercado Livre": "mercadolivre"}.get(it["loja"], ""))
+        maximo = loja_cfg.get("max_por_grupo", 4) if loja_cfg else cfg.get("max_por_grupo", 3)
+        teto = loja_cfg.get("max_ofertas", 12) if loja_cfg else cfg["max_ofertas_mensagem"]
+        if por_grupo.get(g, 0) < maximo and por_loja.get(it["loja"], 0) < teto:
             final.append(it)
             por_grupo[g] = por_grupo.get(g, 0) + 1
-        if len(final) >= cfg["max_ofertas_mensagem"]:
-            break
+            por_loja[it["loja"]] = por_loja.get(it["loja"], 0) + 1
     pasta_posts = gerar_posts(final, cfg) if cfg.get("gerar_artes", True) else ""
     salvar_json("ofertas_hoje.json", final)
     msg = montar_mensagem(final, cfg)
     with open(f"{PASTA}/mensagem_{HOJE}.txt", "w", encoding="utf-8") as f:
         f.write(msg)
     n_min = sum(1 for it in itens if it["situacao"] == "minimo")
-    print(f"{len(itens)} produtos monitorados, {n_boas} boas ofertas ({len(boas)} ainda não postadas), {n_min} no menor preço histórico, "
+    print(f"{len(itens)} produtos monitorados, {n_boas} boas ofertas ({len(novas)} ainda não postadas, {len(reprises)} para reprise), {n_min} no menor preço histórico, "
           f"{len(final)} na mensagem. Artes e legendas em: {pasta_posts}")
     print(msg)
 
