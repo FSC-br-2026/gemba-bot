@@ -2,7 +2,7 @@
 
 Roda sozinho no GitHub Actions (repositório público = minutos ilimitados):
 - De hora em hora, das 6h às 23h30 (Brasília): coleta ofertas na KaBuM, na Shopee (API de afiliados) e no Mercado Livre (API oficial), atualiza o histórico de preços, gera as artes e põe na fila.
-- Em seguida, por ~50 min, publica 1 oferta a cada 1 a 2 min no canal do Telegram (das 6h às 23h30; pausa noturna das 23h30 às 6h).
+- Em seguida, por ~50 min, publica 1 oferta a cada 3 min no canal do Telegram (das 6h às 23h30; pausa noturna das 23h30 às 6h).
 
 Segredos (Settings > Secrets and variables > Actions):
 - TELEGRAM_TOKEN: token do @BotFather
@@ -10,12 +10,19 @@ Segredos (Settings > Secrets and variables > Actions):
 - SHOPEE_APP_ID e SHOPEE_SECRET: AppID e senha da API de afiliados da Shopee (painel de afiliados > Open API). Sem eles, a Shopee é pulada.
 - ML_CLIENT_ID e ML_CLIENT_SECRET: do app criado em developers.mercadolivre.com.br. Sem eles, o Mercado Livre é pulado.
 
+## O que vai para o grupo (selecao.py)
+Só é postada a oferta que está bem abaixo do preço normal do produto (mediana dos últimos 30 dias no nosso histórico, já contando cupom), e não a que só tem um "De" alto na loja:
+- jogos e controles: 15% ou mais; consoles: 8% ou mais; gift cards: 5% ou mais; e no máximo 5% acima do menor preço visto no período;
+- produto com menos de 5 dias de histórico: só se for vendido pela própria KaBuM e com 30% ou mais de desconto na loja;
+- oferta já postada não repete: volta só se cair mais 5%, ou se o preço subiu e caiu de novo depois de 7 dias. A mesma oferta em outra cor ou loja conta como repetida por 24h.
+As de maior desconto real saem primeiro. Ofertas manuais não passam por esse filtro. Ajuste os números em config/ofertas.json, chave `selecao`.
+
 ## Mercado Livre
 O site do Mercado Livre bloqueia robôs, então o bot usa a API oficial: lista os mais vendidos de Games (só PlayStation e Nintendo) e pega o preço do catálogo.
 - App: em developers.mercadolivre.com.br > Criar aplicação (qualquer URL de retorno serve, ex.: https://github.com). Copie o "Client ID" e a "Client Secret" para os segredos acima.
 - Afiliado: no painel de afiliados do Mercado Livre, gere um link de qualquer produto, abra e copie da URL final os valores de `matt_word` e `matt_tool` para `mercadolivre.matt_word` e `mercadolivre.matt_tool` em config/ofertas.json. Enquanto estiverem vazios, o Mercado Livre só alimenta o histórico de preços e nada é postado dele.
 
-Ajustes: config/ofertas.json (buscas, desconto mínimo, afiliado) e config/bot.json (intervalo, janela de horário).
+Ajustes: config/ofertas.json (buscas, seleção, afiliado) e config/bot.json (intervalo, janela de horário).
 Os dados (histórico, fila, artes) ficam na branch `estado`, que é sobrescrita a cada rodada.
 Para rodar na mão: aba Actions > Bot de ofertas > Run workflow .
 

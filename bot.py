@@ -9,7 +9,7 @@ Uso:
   python3 -I bot.py enviar            # publica o próximo da fila (rodar a cada 5 min via cron)
   python3 -I bot.py status            # mostra a fila
   python3 -I bot.py enviar 3          # publica até 3, com intervalo_min entre eles
-  python3 -I bot.py ciclo 50          # por 50 min: publica 1 a cada pausa_min (5 a 8 min)
+  python3 -I bot.py ciclo 50          # por 50 min: publica 1 a cada pausa_min (3 min)
   python3 -I bot.py teste-telegram    # manda 1 mensagem de teste para os destinos do Telegram
   python3 -I bot.py descobrir-id      # lista os chats que falaram com o bot (para achar o id do canal)
 Arquivos (na pasta do bot): config.json, fila.json, enviados.json
@@ -48,19 +48,27 @@ def chave(legenda):
 
 
 def preco(legenda):
-    m = re.search(r"por \*R\$ ([\d.,]+)\*", legenda)
+    m = re.search(r"[Pp]or \*R\$ ([\d.,]+)\*", legenda)
     return float(m.group(1).replace(".", "").replace(",", ".")) if m else None
+
+
+def ler_nota(caminho):
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            return json.load(f).get("nota")
+    except (OSError, ValueError):
+        return None
 
 
 # ---------------- fila ----------------
 def enfileirar(cfg):
     fila, enviados = ler("fila.json", []), ler("enviados.json", {})
+    fila = [i for i in fila if i.get("manual") or i.get("nota") is not None]  # sem nota = fila da versão antiga
     # limpa chaves antigas que não identificam um produto (ex.: só o selo "menor preço histórico")
     enviados = {k: v for k, v in enviados.items() if "-via-" in k}
     salvar("enviados.json", enviados)
     na_fila = {i["chave"] for i in fila}
     criados = ler("criados.json", {})
-    reprise_lim = agora() - timedelta(hours=cfg.get("reprise_horas", 12))
     novos = 0
     for txt in sorted(glob.glob(os.path.join(cfg["pasta_posts"], "*", "[0-9][0-9]-*.txt"))):
         png = txt[:-4] + ".png"
@@ -80,14 +88,14 @@ def enfileirar(cfg):
             continue
         ant = enviados.get(k)
         manual = os.path.basename(os.path.dirname(txt)).endswith("_manual")
-        if manual and ant and datetime.fromisoformat(ant["quando"]) >= criado:
-            continue  # essa oferta manual já foi postada
-        repetida = not manual and ant and (p is None or ant["preco"] is None or p >= ant["preco"])
-        if repetida and datetime.fromisoformat(ant["quando"]) > reprise_lim:
-            continue  # já postado há pouco por preço igual ou menor
+        if ant and datetime.fromisoformat(ant["quando"]) >= criado:
+            continue  # essa oferta já foi postada depois desta coleta
         item = {"chave": k, "preco": p, "legenda": legenda, "imagem": os.path.relpath(png, PASTA), "criado": criado.isoformat()}
-        if repetida:  # reprise: só sai quando não há oferta nova (ver enviar)
-            item["reprise"] = ant["quando"]
+        if not manual:
+            # a coleta (ofertas.py + selecao.py) só gera post do que vale a pena e ainda não foi postado
+            item["nota"] = ler_nota(txt[:-4] + ".json")
+            if item["nota"] is None:
+                continue
         if manual:  # oferta mandada pelo Clayton fura a fila (depois das outras manuais)
             item["manual"] = True
             fila.insert(sum(1 for i in fila if i.get("manual")), item)
@@ -95,9 +103,9 @@ def enfileirar(cfg):
             fila.append(item)
         na_fila.add(k)
         novos += 1
-    # manuais primeiro; depois as mais recentes (oferta fresca sai antes)
+    # manuais primeiro; depois as de maior desconto real
     fila = [i for i in fila if i.get("manual")] + sorted([i for i in fila if not i.get("manual")],
-                                                          key=lambda i: i["criado"], reverse=True)
+                                                          key=lambda i: i["nota"], reverse=True)
     salvar("criados.json", {k: v for k, v in criados.items() if os.path.exists(os.path.join(PASTA, k))})
     salvar("fila.json", fila)
     print(f"{novos} oferta(s) nova(s) na fila. Total na fila: {len(fila)}.")
@@ -106,32 +114,6 @@ def enfileirar(cfg):
 def na_janela(cfg):
     h = agora().strftime("%H:%M")
     return cfg["janela_inicio"] <= h <= cfg["janela_fim"]
-
-
-def loja_item(item):
-    m = re.search(r"-via-([a-z0-9]+)", item.get("chave", ""))
-    return m.group(1) if m else ""
-
-
-def proximo_indice(fila, estado, cfg=None):
-    """Manual primeiro. Senão, revezamento entre lojas: a primeira oferta da loja que está há mais
-    tempo sem post. Sem isso, a loja que põe mais ofertas no topo da fila a cada coleta (KaBuM)
-    empurra as outras para baixo até elas vencerem sem nunca serem postadas."""
-    if fila[0].get("manual"):
-        return 0
-    novas = [i for i, it in enumerate(fila) if not it.get("reprise")]
-    if not novas:
-        # só reprises: a postada há mais tempo, e no máximo 1 a cada reprise_intervalo_min
-        ult = estado.get("ultima_reprise")
-        if ult and agora() - datetime.fromisoformat(ult) < timedelta(minutes=(cfg or {}).get("reprise_intervalo_min", 15)):
-            return None
-        return min(range(len(fila)), key=lambda i: fila[i]["reprise"])
-    vez = estado.get("lojas_ultimo_post", {})
-    primeiro = {}
-    for i in novas:
-        primeiro.setdefault(loja_item(fila[i]), i)
-    loja = min(primeiro, key=lambda l: (vez.get(l, ""), primeiro[l]))
-    return primeiro[loja]
 
 
 def enviar(cfg):
@@ -149,17 +131,11 @@ def enviar(cfg):
     if ult and agora() - datetime.fromisoformat(ult) < timedelta(minutes=cfg["intervalo_min"]):
         salvar("fila.json", fila); print("Aguardando intervalo entre posts."); return
 
-    idx = proximo_indice(fila, estado, cfg)
-    if idx is None:  # só reprises e ainda não deu o intervalo delas
-        salvar("fila.json", fila); return
-    item = fila.pop(idx)
+    item = fila.pop(0)
     ok = publicar(cfg, item)
     if ok:
         enviados[item["chave"]] = {"quando": agora().isoformat(), "preco": item["preco"]}
-        if item.get("reprise"):
-            estado["ultima_reprise"] = agora().isoformat()
         estado["ultimo_envio"] = agora().isoformat()
-        estado.setdefault("lojas_ultimo_post", {})[loja_item(item)] = agora().isoformat()
     else:
         item["falhas"] = item.get("falhas", 0) + 1
         if item["falhas"] < 3:
@@ -298,9 +274,9 @@ def main():
                 os.system(receber_cmd); enfileirar(cfg); prox_receber = t + 60
             fila = ler("fila.json", [])
             if fila and (t >= prox_post or fila[0].get("manual")):
-                antes = len(ler("enviados.json", {}))
+                antes = ler("estado.json", {}).get("ultimo_envio")
                 enviar(cfg)
-                if len(ler("enviados.json", {})) != antes:
+                if ler("estado.json", {}).get("ultimo_envio") != antes:
                     if salvar_cmd:
                         os.system(salvar_cmd)
                     prox_post = time.time() + random.uniform(*cfg.get("pausa_min", [5, 8])) * 60
