@@ -9,6 +9,8 @@ mercadolivre.py). Amazon: ofertas manuais (manual.py).
 import json, os, re, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timezone, timedelta
 
+import selecao
+
 BRT = timezone(timedelta(hours=-3))
 PASTA = sys.argv[1] if len(sys.argv) > 1 else __file__.rsplit("/", 1)[0]
 HOJE = datetime.now(BRT).strftime("%Y-%m-%d")
@@ -417,6 +419,7 @@ def gerar_posts(final, cfg):
             "condicao": "à vista no Pix" if it.get("parcelas") else "",
             "parcelas": f"ou {it['parcelas']} sem juros" if it.get("parcelas") else "",
             "loja": it["loja"], "historico": {"minimo": "menor", "perto": "perto", "baixou": "baixou"}.get(sit, ""),
+            "nota": it["nota"],  # o bot.py publica as maiores notas primeiro
         }
         if cup:
             dados["cupom"] = cup["codigo"]
@@ -433,6 +436,32 @@ def gerar_posts(final, cfg):
             if r.returncode:
                 print(f"[arte] {it['id']}: {r.stderr[-300:]}", file=sys.stderr)
     return pasta
+
+
+def tirar_repetidas(boas, hist, cfg):
+    """Tira o que já está na fila ou já foi postado (inclusive em outra cor ou loja nas últimas 24h)."""
+    agora = datetime.now(BRT)
+    enviados = ler_json("enviados.json", {})
+    na_fila = {i.get("chave") for i in ler_json("fila.json", [])}
+    familias = {selecao.familia(k): None for k in na_fila if k}
+    for k, v in enviados.items():
+        if agora - datetime.fromisoformat(v["quando"]) < timedelta(hours=24):
+            f, p = selecao.familia(k), v.get("preco")
+            if f not in familias or (familias[f] is not None and p is not None and p < familias[f]):
+                familias[f] = p
+    novas = []
+    for it in boas:
+        k = chave_post(montar_post(it, cfg, ""))
+        if k in na_fila:
+            continue
+        if k in enviados and not selecao.promocao_nova(it, hist[it["id"]]["precos"], enviados[k], agora, cfg):
+            continue
+        f = selecao.familia(k)
+        if f in familias and not selecao.ficou_mais_barata(it["preco"], familias[f], cfg):
+            continue
+        familias[f] = it["preco"]
+        novas.append(it)
+    return novas
 
 
 def main():
@@ -469,42 +498,16 @@ def main():
     except Exception as e:  # noqa
         print(f"[cupom] falhou: {e}", file=sys.stderr)
 
-    def desconto(it):
-        return 100 * (1 - it["preco"] / it["de"]) if it["de"] > 0 else 0
-
     for it in itens:
         it["situacao"] = situacao_historico(it)
-    boas = [it for it in itens if desconto(it) >= cfg["desconto_minimo_pct"] or it["situacao"] == "minimo"]
+        it["nota"] = selecao.avaliar(it, hist[it["id"]]["precos"], HOJE, cfg)
+    boas = [it for it in itens if it["nota"] is not None]
     # sem o link de afiliado (matt_word/matt_tool), o Mercado Livre só alimenta o histórico de preços
     boas = [it for it in boas if it["loja"] != "Mercado Livre" or it.get("link_afiliado")]
-    boas.sort(key=lambda it: (it["situacao"] == "minimo", it["situacao"] in ("perto", "baixou"), desconto(it)), reverse=True)
-    # tira antes da seleção o que já está na fila ou foi postado há pouco sem baixar o preço,
-    # senão as mesmas 40 melhores ocupam todas as vagas e o bot fica sem nada novo para postar.
-    # Oferta já postada (mesmo preço) volta como "reprise" depois de reprise_horas: o bot só
-    # posta reprise quando não há oferta nova, e no máximo 1 a cada reprise_intervalo_min.
-    # (17/12: com "não repetir por 1 dia" o bot postou as ~110 boas ofertas entre 12h e 16h e
-    # ficou mudo das 19h até o dia seguinte.)
-    fila = {i.get("chave") for i in ler_json("fila.json", [])}
-    enviados = ler_json("enviados.json", {})
-    reprise_lim = datetime.now(BRT) - timedelta(hours=cfg.get("reprise_horas", 12))
-    hora = datetime.now(BRT).strftime("%Hh%M")
-
-    def ja_postado(it):
-        k = chave_post(montar_post(it, cfg, hora))
-        if k in fila:
-            return True
-        ant = enviados.get(k)
-        repetida = bool(ant and ant.get("preco") is not None and it["preco"] >= ant["preco"])
-        it["reprise"] = repetida
-        it["postado_em"] = ant["quando"] if repetida else ""
-        return repetida and datetime.fromisoformat(ant["quando"]) > reprise_lim
-
+    boas.sort(key=lambda it: it["nota"], reverse=True)
     n_boas = len(boas)
-    boas = [it for it in boas if not ja_postado(it)]
-    # ofertas novas primeiro; reprises (as postadas há mais tempo primeiro) só preenchem poucas vagas
-    novas = [it for it in boas if not it["reprise"]]
-    reprises = sorted((it for it in boas if it["reprise"]), key=lambda it: it["postado_em"])
-    boas = novas + reprises[:cfg.get("reprise_por_coleta", 3)]
+    boas = tirar_repetidas(boas, hist, cfg)
+    n_novas = len(boas)
     # no máximo max_por_grupo por categoria, para variar
     # (cada loja tem as suas vagas, para a Shopee não tomar o lugar da KaBuM e vice-versa)
     # e o teto de ofertas por coleta também é por loja (a KaBuM sozinha enchia as 40 vagas)
@@ -524,7 +527,7 @@ def main():
     with open(f"{PASTA}/mensagem_{HOJE}.txt", "w", encoding="utf-8") as f:
         f.write(msg)
     n_min = sum(1 for it in itens if it["situacao"] == "minimo")
-    print(f"{len(itens)} produtos monitorados, {n_boas} boas ofertas ({len(novas)} ainda não postadas, {len(reprises)} para reprise), {n_min} no menor preço histórico, "
+    print(f"{len(itens)} produtos monitorados, {n_boas} valem a pena ({n_novas} ainda não postadas), {n_min} no menor preço histórico, "
           f"{len(final)} na mensagem. Artes e legendas em: {pasta_posts}")
     print(msg)
 

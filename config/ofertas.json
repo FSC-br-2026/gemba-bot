@@ -3,7 +3,6 @@
   "awin_kabum_mid": "17729",
   "amazon_tag": "",
   "max_ofertas_mensagem": 60,
-  "desconto_minimo_pct": 10,
   "buscas_kabum": {
     "Jogos PS5": "jogo ps5",
     "Jogos PS4": "jogo ps4",
@@ -44,13 +43,19 @@
     "convite": "link de convite do grupo",
     "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
     "historico_min_dias": "dias de acompanhamento de um produto antes de usar o selo MENOR PREÇO HISTÓRICO (antes disso, só BAIXOU DE PREÇO quando o preço cai)",
+    "selecao": "o que vale postar: desconto_real_pct = % mínimo abaixo do preço normal (mediana dos últimos 30 dias do histórico) por tipo; sem_historico_pct = % mínimo do desconto da loja para produto novo no histórico; já postada só volta se cair mais queda_para_repetir_pct, ou se subiu e caiu de novo depois de dias_para_repetir",
     "shopee": "buscas na API de afiliados da Shopee; lojas: 1 = Shopee Mall (oficial), 2 = Indicada, 4 = Indicada+ (use [1] para só lojas oficiais); credenciais nos segredos SHOPEE_APP_ID e SHOPEE_SECRET",
     "mercadolivre": "mais vendidos de Games pela API oficial; matt_word e matt_tool: gere um link no painel de afiliados do Mercado Livre, abra e copie esses valores da URL final (vazios = ML só entra no histórico, sem postar); credenciais nos segredos ML_CLIENT_ID e ML_CLIENT_SECRET"
   },
   "max_por_grupo": 15,
-  "reprise_horas": 12,
-  "reprise_por_coleta": 3,
   "historico_min_dias": 60,
+  "selecao": {
+    "desconto_real_pct": {"Jogos": 15, "Controles": 15, "Consoles": 8, "Gift": 5},
+    "sem_historico_pct": 30,
+    "queda_para_repetir_pct": 5,
+    "dias_para_repetir": 7,
+    "excluir_palavras": ["carregador", "charging", "dock", "câmera", "camera"]
+  },
   "shopee": {
     "ativo": true,
     "buscas": {
