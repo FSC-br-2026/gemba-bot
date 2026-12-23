@@ -17,6 +17,8 @@ PADRAO = {
     "acima_do_minimo_pct": 5,      # precisa estar no máximo 5% acima do menor preço da janela
     "queda_para_repetir_pct": 5,   # já postada só volta se ficar pelo menos 5% mais barata...
     "dias_para_repetir": 7,        # ...ou se subiu e caiu de novo, depois de 7 dias
+    "repetir_parado_min": 120,     # canal parado há tantos minutos e nada novo: volta a melhor oferta válida (0 = nunca)
+    "repetir_apos_horas": 24,      # só entre as que foram postadas há mais tempo que isso
     "excluir_palavras": ["carregador", "charging", "dock", "câmera", "camera"],
 }
 

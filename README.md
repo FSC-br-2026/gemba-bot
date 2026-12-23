@@ -15,6 +15,7 @@ Só é postada a oferta que está bem abaixo do preço normal do produto (median
 - jogos e controles: 15% ou mais; consoles: 8% ou mais; gift cards: 5% ou mais; e no máximo 5% acima do menor preço visto no período;
 - produto com menos de 5 dias de histórico: só se for vendido pela própria KaBuM e com 30% ou mais de desconto na loja;
 - oferta já postada não repete: volta só se cair mais 5%, ou se o preço subiu e caiu de novo depois de 7 dias. A mesma oferta em outra cor ou loja conta como repetida por 24h.
+- canal parado há 2h e nenhuma oferta nova: volta a melhor oferta que ainda vale a pena, entre as postadas há mais de 24h (uma por vez).
 As de maior desconto real saem primeiro. Ofertas manuais não passam por esse filtro. Ajuste os números em config/ofertas.json, chave `selecao`.
 
 ## Mercado Livre
