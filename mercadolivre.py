@@ -171,6 +171,10 @@ def sonda(token, alvos):
         try:
             r = ml_get(cam, token)
             print(f"[ml] sonda {cam}: OK {json.dumps(r, ensure_ascii=False)[:120]}", file=sys.stderr)
+            if cam.startswith("/products/") and isinstance(r, dict):
+                precos = {k: v for k, v in r.items() if "price" in k or "buy_box" in k}
+                print(f"[ml] sonda campos do produto: {sorted(r)} | preço: {json.dumps(precos, ensure_ascii=False)[:400]}",
+                      file=sys.stderr)
         except Exception as e:  # noqa
             print(f"[ml] sonda {cam}: {_erro(e)}", file=sys.stderr)
 
@@ -189,10 +193,12 @@ def _ml_item(id_, nome, preco, de, url, imagem, frete_gratis, disponivel=True):
 
 def ml_produto(c, token):
     p = ml_get(f"/products/{c['id']}", token)
+    # /products/{id}/items responde 403 para este app (22/12): o preço vem do vencedor da
+    # buy box ou, sem ele, da faixa de preço do catálogo
     bb = p.get("buy_box_winner")
     if not bb:
-        r = ml_get(f"/products/{c['id']}/items?limit=1", token).get("results") or []
-        bb = r[0] if r else None
+        faixa = (p.get("buy_box_winner_price_range") or {}).get("min") or {}
+        bb = {"price": faixa.get("price")} if faixa.get("price") else None
     if not bb:
         return None
     foto = (p.get("pictures") or [{}])[0].get("url", "")
