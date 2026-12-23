@@ -464,6 +464,26 @@ def tirar_repetidas(boas, hist, cfg):
     return novas
 
 
+def escolher_repeticao(boas, cfg):
+    """Canal parado e sem oferta nova: devolve [a melhor oferta ainda válida já postada há tempo] ou []."""
+    c = selecao.config(cfg)
+    if not c["repetir_parado_min"] or ler_json("fila.json", []):
+        return []
+    agora = datetime.now(BRT)
+    ultimo = ler_json("estado.json", {}).get("ultimo_envio")
+    if ultimo and agora - datetime.fromisoformat(ultimo) < timedelta(minutes=c["repetir_parado_min"]):
+        return []
+    limite = timedelta(hours=c["repetir_apos_horas"])
+    enviados = ler_json("enviados.json", {})
+    # a mesma oferta em outra cor ou loja também conta como postada há pouco
+    recentes = {selecao.familia(k) for k, v in enviados.items() if agora - datetime.fromisoformat(v["quando"]) < limite}
+    for it in boas:  # já vem da maior nota para a menor
+        k = chave_post(montar_post(it, cfg, ""))
+        if k in enviados and selecao.familia(k) not in recentes:
+            return [it]
+    return []
+
+
 def main():
     cfg = ler_json("config.json", {})
     configurar_historico(cfg)
@@ -506,8 +526,11 @@ def main():
     boas = [it for it in boas if it["loja"] != "Mercado Livre" or it.get("link_afiliado")]
     boas.sort(key=lambda it: it["nota"], reverse=True)
     n_boas = len(boas)
-    boas = tirar_repetidas(boas, hist, cfg)
-    n_novas = len(boas)
+    novas = tirar_repetidas(boas, hist, cfg)
+    n_novas = len(novas)
+    boas = novas or escolher_repeticao(boas, cfg)
+    if boas and not n_novas:
+        print(f"[repetição] canal parado e sem oferta nova: volta {boas[0]['nome']}")
     # no máximo max_por_grupo por categoria, para variar
     # (cada loja tem as suas vagas, para a Shopee não tomar o lugar da KaBuM e vice-versa)
     # e o teto de ofertas por coleta também é por loja (a KaBuM sozinha enchia as 40 vagas)
