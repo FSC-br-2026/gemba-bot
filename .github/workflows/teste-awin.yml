@@ -11,22 +11,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          python3 - <<'PY'
-          import json, os, urllib.request, urllib.error
-          t = os.environ.get("AWIN_TOKEN", "").strip()
-          print("token presente:", bool(t))
-          corpo = {"filters": {"advertiserIds": [17729], "membership": "joined", "status": "active", "type": "all"},
-                   "pagination": {"page": 1, "pageSize": 200}}
-          req = urllib.request.Request("https://api.awin.com/publisher/3182034/promotions", data=json.dumps(corpo).encode(),
-                                       headers={"Content-Type": "application/json", "Authorization": f"Bearer {t}"})
-          try:
-              d = json.loads(urllib.request.urlopen(req, timeout=30).read())
-          except urllib.error.HTTPError as e:
-              print("HTTP", e.code, e.read().decode()[:500]); raise SystemExit(1)
-          print("formato:", type(d).__name__, {k: (v if not isinstance(v, list) else len(v)) for k, v in d.items()} if isinstance(d, dict) else len(d))
-          l = d if isinstance(d, list) else next((v for v in d.values() if isinstance(v, list)), [])
-          for o in l:
-              print(json.dumps(o, ensure_ascii=False))
-          PY
+          git fetch -q origin estado && git worktree add -q dados FETCH_HEAD
+          cp config/ofertas.json dados/config.json
+          pip install --quiet pillow
+          python3 ofertas.py dados > saida.txt 2> erros.txt; echo "codigo $?"
+          grep -E "awin|monitorados|CUPOM" saida.txt erros.txt | grep -v awin1.com
+          tail -5 erros.txt
+          python3 -c "
+          import json
+          c=json.load(open('dados/cupons_awin.json'))['cupons']; print('lista', len(c), sorted(c))"
+          AWIN_TOKEN=invalido python3 -c "
+          import awin
+          try: awin.buscar('invalido','3182034','17729')
+          except Exception as e: print('token invalido:', type(e).__name__, getattr(e,'code',None))"
         env:
           AWIN_TOKEN: ${{ secrets.AWIN_TOKEN }}

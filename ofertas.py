@@ -545,6 +545,19 @@ def main():
             if it["grupo"] and valido(it, cfg):
                 vistos.setdefault(it["id"], it)
         time.sleep(2)
+    # páginas dos cupons liberados pela Awin: só entram os produtos com o selo de um desses cupons
+    try:
+        import awin
+        liberados = awin.cupons(cfg, sys.modules[__name__]) or {}
+        for pag in awin.paginas(liberados, sys.modules[__name__]):
+            for p in kabum_busca(pag, departamento=True):
+                it = kabum_normalizar(p, agora)
+                it["grupo"] = grupo_da_categoria(it["categoria"])
+                if it["grupo"] and (it["cupom"] or {}).get("codigo") in liberados and valido(it, cfg):
+                    vistos.setdefault(it["id"], it)
+            time.sleep(1)
+    except Exception as e:  # noqa
+        print(f"[awin] páginas dos cupons falharam: {e}", file=sys.stderr)
     try:
         import shopee  # API de afiliados da Shopee (pula sozinha sem os segredos)
         for it in shopee.coletar(cfg, PASTA):
