@@ -1,0 +1,32 @@
+name: Teste Awin (temporário)
+on:
+  push:
+    branches: [claude/project-thread-785prw]
+permissions:
+  contents: read
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          t = os.environ.get("AWIN_TOKEN", "").strip()
+          print("token presente:", bool(t))
+          corpo = {"filters": {"advertiserIds": [17729], "membership": "joined", "status": "active", "type": "all"},
+                   "pagination": {"page": 1, "pageSize": 200}}
+          req = urllib.request.Request("https://api.awin.com/publisher/3182034/promotions", data=json.dumps(corpo).encode(),
+                                       headers={"Content-Type": "application/json", "Authorization": f"Bearer {t}"})
+          try:
+              d = json.loads(urllib.request.urlopen(req, timeout=30).read())
+          except urllib.error.HTTPError as e:
+              print("HTTP", e.code, e.read().decode()[:500]); raise SystemExit(1)
+          print("formato:", type(d).__name__, {k: (v if not isinstance(v, list) else len(v)) for k, v in d.items()} if isinstance(d, dict) else len(d))
+          l = d if isinstance(d, list) else next((v for v in d.values() if isinstance(v, list)), [])
+          for o in l:
+              print(json.dumps(o, ensure_ascii=False))
+          PY
+        env:
+          AWIN_TOKEN: ${{ secrets.AWIN_TOKEN }}
