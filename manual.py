@@ -68,7 +68,7 @@ def loja_do_link(url):
         return "KaBuM!"
     if "shopee" in h or "shp.ee" in h:
         return "Shopee"
-    if "mercadolivre" in h or "mercadolibre" in h:
+    if "mercadolivre" in h or "mercadolibre" in h or h in ("meli.la", "www.meli.la"):
         return "Mercado Livre"
     return h.replace("www.", "").split(".")[0].capitalize()
 
