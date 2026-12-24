@@ -58,11 +58,12 @@ def mes_ano(data):
 
 
 # ---------------- KaBuM ----------------
-def kabum_busca(termo, paginas=2):
+def kabum_busca(termo, paginas=2, departamento=False):
+    """Produtos de uma busca ou, com departamento=True, de uma página de departamento (ex.: "gamer/playstation")."""
     itens = []
+    caminho = termo if departamento else "busca/" + urllib.parse.quote(termo.replace(" ", "-"))
     for pg in range(1, paginas + 1):
-        url = ("https://www.kabum.com.br/busca/" + urllib.parse.quote(termo.replace(" ", "-"))
-               + f"?page_number={pg}&page_size=100")
+        url = f"https://www.kabum.com.br/{caminho}?page_number={pg}&page_size=100"
         try:
             html = urllib.request.urlopen(url, timeout=30).read().decode("utf-8", "replace")
         except Exception as e:  # noqa
@@ -80,6 +81,21 @@ def kabum_busca(termo, paginas=2):
             break
         time.sleep(2)
     return itens
+
+
+def grupo_da_categoria(categoria):
+    """Grupo de buscas_kabum correspondente à categoria da KaBuM, ou None (acessórios e afins)."""
+    c = categoria.lower()
+    if c.startswith("gift card"):
+        return "Gift Cards"
+    marca = "PlayStation" if "games/playstation" in c else "Nintendo" if "games/nintendo" in c else ""
+    if marca and "/jogos " in c:
+        return "Jogos Nintendo Switch" if marca == "Nintendo" else "Jogos PS4" if "playstation 4" in c else "Jogos PS5"
+    if marca and "/consoles " in c:
+        return f"Consoles {marca}"
+    if marca and "/controles " in c:
+        return f"Controles {marca}"
+    return None
 
 
 def kabum_normalizar(p, agora_ts):
@@ -143,6 +159,19 @@ def aplicar_cupons(itens, cfg):
         for it in itens:
             it["cupom"] = None
         return
+    try:
+        import awin
+        liberados = awin.cupons(cfg, sys.modules[__name__])
+    except Exception as e:  # noqa
+        print(f"[awin] falhou: {e}", file=sys.stderr)
+        liberados = None
+    fora = sorted({it["cupom"]["codigo"] for it in itens if it.get("cupom")} - set(liberados or {}))
+    if liberados is not None and fora:
+        print(f"[awin] cupons no site da KaBuM que não estão na lista da Awin: {', '.join(fora)}")
+    if cc.get("so_autorizados", True):  # sem a lista da Awin, nenhum cupom é usado: vale o preço normal
+        for it in itens:
+            if it.get("cupom") and it["cupom"]["codigo"] not in (liberados or {}):
+                it["cupom"] = None
     cache = ler_json("cupons_kabum.json", {})
     agora = int(time.time())
     validade = cc.get("cache_horas", 6) * 3600
@@ -288,9 +317,8 @@ def bullets(it):
     if it.get("bullets"):  # ofertas manuais: tópicos escritos pelo Clayton
         return it["bullets"][:2]
     b = []
-    if it.get("cupom"):
-        b.append("Cupom com quantidade limitada: pode acabar a qualquer momento")
-    if it.get("oferta_ate"):
+    # a KaBuM usa datas a mais de um ano como "sem prazo": nesse caso não mostra
+    if it.get("oferta_ate") and it["oferta_ate"] - time.time() < 60 * 86400:
         b.append("Oferta da loja até " + datetime.fromtimestamp(it["oferta_ate"], BRT).strftime("%d/%m às %Hh"))
     vend = (it.get("vendedor") or "").strip()
     if vend.lower().startswith("kabum"):
@@ -298,6 +326,13 @@ def bullets(it):
     elif vend:
         b.append(f"Vendido por {vend} (parceiro): confira a reputação")
     return b[:2]
+
+
+def texto_do_cupom(cup):
+    """"45% OFF" / "R$ 50 OFF" (vazio quando o valor do cupom não é conhecido)."""
+    if not cup.get("valor"):
+        return ""
+    return f"{cup['valor']:g}% OFF".replace(".", ",") if cup["tipo"] == "pct" else f"{brl(cup['valor'])} OFF"
 
 
 def montar_post(it, cfg, hora):
@@ -311,6 +346,8 @@ def montar_post(it, cfg, hora):
     linha_preco = f"De ~{brl(de)}~ por *{brl(por)}*{pix} ({pct}% OFF)" if pct else f"Por *{brl(por)}*{pix}"
     b = bullets(it)
     L = []
+    if cup:  # o cupom é o atrativo do canal: abre a legenda
+        L.append(f"🎟️ *CUPOM {cup['codigo']}" + (f": {texto_do_cupom(cup)}*" if texto_do_cupom(cup) else "*"))
     if sit == "minimo":
         L += ["🏆 *MENOR PREÇO HISTÓRICO*", f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']}"]
     elif sit == "perto":
@@ -322,7 +359,7 @@ def montar_post(it, cfg, hora):
         L += [f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']} {emoji}"]
     L += ["", linha_preco]
     if cup:
-        L.append(f"🎟️ Use o cupom: *{cup['codigo']}*")
+        L.append(f"👉 Toque para copiar o cupom: `{cup['codigo']}`")
     if cup.get("preco_sem_cupom"):
         L.append(f"Sem cupom: {brl(cup['preco_sem_cupom'])}{' no Pix' if it.get('parcelas') else ''}")
     elif it.get("parcelas"):
@@ -338,6 +375,8 @@ def montar_post(it, cfg, hora):
         d_ult, v_ult = it["hist_ultimo_diferente"]
         L.append(f"📉 Estava {brl(v_ult)} em {dia_mes(d_ult)}.")
     L += [f"- {x}" for x in b]
+    if cup:  # texto exigido pelas regras do programa de afiliados da KaBuM (Awin)
+        L.append("_Sujeito a disponibilidade do lote de cupons_")
     L += ["", f"🛒 {it.get('link_curto') or link_afiliado(it, cfg)}"]
     if cfg.get("convite"):
         L += ["", f"Chama a galera: {cfg['convite']}"]
@@ -423,6 +462,7 @@ def gerar_posts(final, cfg):
         }
         if cup:
             dados["cupom"] = cup["codigo"]
+            dados["cupom_valor"] = texto_do_cupom(cup)
         if cup.get("preco_sem_cupom"):
             dados["condicao"] = ("no Pix " if it.get("parcelas") else "") + "com cupom"
             dados["parcelas"] = "sem cupom " + brl(cup["preco_sem_cupom"])
@@ -477,7 +517,7 @@ def escolher_repeticao(boas, cfg):
     enviados = ler_json("enviados.json", {})
     # a mesma oferta em outra cor ou loja também conta como postada há pouco
     recentes = {selecao.familia(k) for k, v in enviados.items() if agora - datetime.fromisoformat(v["quando"]) < limite}
-    for it in boas:  # já vem da maior nota para a menor
+    for it in boas:  # já vem com cupom primeiro e da maior nota para a menor
         k = chave_post(montar_post(it, cfg, ""))
         if k in enviados and selecao.familia(k) not in recentes:
             return [it]
@@ -497,6 +537,27 @@ def main():
             if valido(it, cfg) and it["id"] not in vistos:
                 vistos[it["id"]] = it
         time.sleep(2)
+    # departamentos: trazem produtos (e cupons) que as buscas acima não mostram
+    for dep in cfg.get("departamentos_kabum", []):
+        for p in kabum_busca(dep, departamento=True):
+            it = kabum_normalizar(p, agora)
+            it["grupo"] = grupo_da_categoria(it["categoria"])
+            if it["grupo"] and valido(it, cfg):
+                vistos.setdefault(it["id"], it)
+        time.sleep(2)
+    # páginas dos cupons liberados pela Awin: só entram os produtos com o selo de um desses cupons
+    try:
+        import awin
+        liberados = awin.cupons(cfg, sys.modules[__name__]) or {}
+        for pag in awin.paginas(liberados, sys.modules[__name__]):
+            for p in kabum_busca(pag, departamento=True):
+                it = kabum_normalizar(p, agora)
+                it["grupo"] = grupo_da_categoria(it["categoria"])
+                if it["grupo"] and (it["cupom"] or {}).get("codigo") in liberados and valido(it, cfg):
+                    vistos.setdefault(it["id"], it)
+            time.sleep(1)
+    except Exception as e:  # noqa
+        print(f"[awin] páginas dos cupons falharam: {e}", file=sys.stderr)
     try:
         import shopee  # API de afiliados da Shopee (pula sozinha sem os segredos)
         for it in shopee.coletar(cfg, PASTA):
@@ -524,7 +585,7 @@ def main():
     boas = [it for it in itens if it["nota"] is not None]
     # sem o link de afiliado (matt_word/matt_tool), o Mercado Livre só alimenta o histórico de preços
     boas = [it for it in boas if it["loja"] != "Mercado Livre" or it.get("link_afiliado")]
-    boas.sort(key=lambda it: it["nota"], reverse=True)
+    boas.sort(key=lambda it: (bool(it.get("cupom")), it["nota"]), reverse=True)  # com cupom primeiro
     n_boas = len(boas)
     novas = tirar_repetidas(boas, hist, cfg)
     n_novas = len(novas)

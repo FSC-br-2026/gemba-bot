@@ -52,12 +52,12 @@ def preco(legenda):
     return float(m.group(1).replace(".", "").replace(",", ".")) if m else None
 
 
-def ler_nota(caminho):
+def ler_dados(caminho):
     try:
         with open(caminho, encoding="utf-8") as f:
-            return json.load(f).get("nota")
+            return json.load(f)
     except (OSError, ValueError):
-        return None
+        return {}
 
 
 # ---------------- fila ----------------
@@ -93,7 +93,8 @@ def enfileirar(cfg):
         item = {"chave": k, "preco": p, "legenda": legenda, "imagem": os.path.relpath(png, PASTA), "criado": criado.isoformat()}
         if not manual:
             # a coleta (ofertas.py + selecao.py) só gera post do que vale a pena e ainda não foi postado
-            item["nota"] = ler_nota(txt[:-4] + ".json")
+            dados = ler_dados(txt[:-4] + ".json")
+            item["nota"], item["cupom"] = dados.get("nota"), dados.get("cupom", "")
             if item["nota"] is None:
                 continue
         if manual:  # oferta mandada pelo Clayton fura a fila (depois das outras manuais)
@@ -103,9 +104,9 @@ def enfileirar(cfg):
             fila.append(item)
         na_fila.add(k)
         novos += 1
-    # manuais primeiro; depois as de maior desconto real
+    # manuais primeiro; depois as com cupom; em cada grupo, as de maior desconto real
     fila = [i for i in fila if i.get("manual")] + sorted([i for i in fila if not i.get("manual")],
-                                                          key=lambda i: i["nota"], reverse=True)
+                                                          key=lambda i: (bool(i.get("cupom")), i["nota"]), reverse=True)
     salvar("criados.json", {k: v for k, v in criados.items() if os.path.exists(os.path.join(PASTA, k))})
     salvar("fila.json", fila)
     print(f"{novos} oferta(s) nova(s) na fila. Total na fila: {len(fila)}.")
@@ -172,8 +173,9 @@ def tentar(fn, nome):
 
 # ---------------- Telegram (Bot API oficial) ----------------
 def para_html(t):
-    """Converte o *negrito* ~riscado~ _itálico_ do WhatsApp em HTML do Telegram."""
+    """Converte o *negrito* ~riscado~ _itálico_ `código` do WhatsApp em HTML do Telegram."""
     t = html.escape(t, quote=False)
+    t = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", t)  # no Telegram, tocar no código copia
     t = re.sub(r"\*([^*\n]+)\*", r"<b>\1</b>", t)
     t = re.sub(r"~([^~\n]+)~", r"<s>\1</s>", t)
     t = re.sub(r"(?<![\w/])_([^_\n]+)_(?!\w)", r"<i>\1</i>", t)

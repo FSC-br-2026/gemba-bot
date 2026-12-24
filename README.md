@@ -16,7 +16,14 @@ Só é postada a oferta que está bem abaixo do preço normal do produto (median
 - produto com menos de 5 dias de histórico: só se for vendido pela própria KaBuM e com 30% ou mais de desconto na loja;
 - oferta já postada não repete: volta só se cair mais 5%, ou se o preço subiu e caiu de novo depois de 7 dias. A mesma oferta em outra cor ou loja conta como repetida por 24h.
 - canal parado há 2h e nenhuma oferta nova: volta a melhor oferta que ainda vale a pena, entre as postadas há mais de 24h (uma por vez).
-As de maior desconto real saem primeiro. Ofertas manuais não passam por esse filtro. Ajuste os números em config/ofertas.json, chave `selecao`.
+As que têm cupom saem primeiro e, em cada grupo, as de maior desconto real. Ofertas manuais não passam por esse filtro. Ajuste os números em config/ofertas.json, chave `selecao`.
+
+## Cupons
+- Os cupons vêm do selo "CUPOM XYZ" dos produtos da KaBuM. O preço postado já é o final, com o cupom.
+- A KaBuM cancela a comissão de venda com cupom que não foi enviado pela Awin. Por isso o bot só usa cupom que está na lista da Awin e na validade; o resto é avaliado pelo preço sem cupom.
+- A lista vem da API da Awin, com o segredo AWIN_TOKEN (Awin > Configurações do usuário > API credentials > Personal Access Token). Sem o segredo, nenhum cupom da KaBuM é usado.
+- O log de cada coleta mostra os cupons liberados e os que estão no site mas fora da lista.
+- Se o token vencer, o bot avisa no Telegram do Clayton (TELEGRAM_ADMIN_ID), 1 vez por dia, e segue sem cupom da KaBuM.
 
 ## Mercado Livre
 O site do Mercado Livre bloqueia robôs, então o bot usa a API oficial: lista os mais vendidos de Games (só PlayStation e Nintendo) e pega o preço do catálogo.
@@ -35,7 +42,8 @@ https://link.amazon/xxxxxx
 Controle DualSense Midnight Black
 de 499 por 379,90
 10x de 37,99            (opcional)
-Cupom GAMER10           (opcional, até 2 linhas viram tópicos)
+Cupom GAMER10           (opcional, código em maiúsculas: ganha destaque na arte e na legenda)
+Frete grátis            (opcional, até 2 linhas viram tópicos)
 ```
 
 Enquanto o workflow está rodando (7h às 23h), o bot confere a conversa a cada minuto, monta arte + legenda e põe a oferta no início da fila.

@@ -13,6 +13,7 @@
     "Controles Nintendo": "controle nintendo switch",
     "Gift Cards": "gift card"
   },
+  "departamentos_kabum": ["gamer/playstation", "gamer/nintendo"],
   "categorias_validas": [
     "Games/Playstation",
     "Games/Nintendo",
@@ -44,6 +45,7 @@
     "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
     "historico_min_dias": "dias de acompanhamento de um produto antes de usar o selo MENOR PREÇO HISTÓRICO (antes disso, só BAIXOU DE PREÇO quando o preço cai)",
     "selecao": "o que vale postar: desconto_real_pct = % mínimo abaixo do preço normal (mediana dos últimos 30 dias do histórico) por tipo; sem_historico_pct = % mínimo do desconto da loja para produto novo no histórico; já postada só volta se cair mais queda_para_repetir_pct, ou se subiu e caiu de novo depois de dias_para_repetir; sem oferta nova e com o canal parado há repetir_parado_min minutos (0 = desliga), volta a melhor oferta ainda válida postada há mais de repetir_apos_horas",
+    "cupons": "so_autorizados: true = só divulga cupom da KaBuM que está na lista da Awin e na validade (precisa do segredo AWIN_TOKEN; sem ele, nenhum cupom é usado); os outros produtos são avaliados pelo preço sem cupom",
     "shopee": "buscas na API de afiliados da Shopee; lojas: 1 = Shopee Mall (oficial), 2 = Indicada, 4 = Indicada+ (use [1] para só lojas oficiais); credenciais nos segredos SHOPEE_APP_ID e SHOPEE_SECRET",
     "mercadolivre": "mais vendidos de Games pela API oficial; matt_word e matt_tool: gere um link no painel de afiliados do Mercado Livre, abra e copie esses valores da URL final (vazios = ML só entra no histórico, sem postar); credenciais nos segredos ML_CLIENT_ID e ML_CLIENT_SECRET"
   },
@@ -57,6 +59,10 @@
     "repetir_parado_min": 120,
     "repetir_apos_horas": 24,
     "excluir_palavras": ["carregador", "charging", "dock", "câmera", "camera"]
+  },
+  "cupons": {
+    "ativo": true,
+    "so_autorizados": true
   },
   "shopee": {
     "ativo": true,
