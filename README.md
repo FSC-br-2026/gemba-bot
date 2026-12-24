@@ -23,6 +23,7 @@ As que têm cupom saem primeiro e, em cada grupo, as de maior desconto real. Ofe
 - A KaBuM cancela a comissão de venda com cupom que não foi enviado pela Awin. Por isso o bot só usa cupom que está na lista da Awin e na validade; o resto é avaliado pelo preço sem cupom.
 - A lista vem da API da Awin, com o segredo AWIN_TOKEN (Awin > Configurações do usuário > API credentials > Personal Access Token). Sem o segredo, nenhum cupom da KaBuM é usado.
 - O log de cada coleta mostra os cupons liberados e os que estão no site mas fora da lista.
+- Se o token vencer, o bot avisa no Telegram do Clayton (TELEGRAM_ADMIN_ID), 1 vez por dia, e segue sem cupom da KaBuM.
 
 ## Mercado Livre
 O site do Mercado Livre bloqueia robôs, então o bot usa a API oficial: lista os mais vendidos de Games (só PlayStation e Nintendo) e pega o preço do catálogo.
