@@ -168,7 +168,7 @@ def aplicar_cupons(itens, cfg):
     fora = sorted({it["cupom"]["codigo"] for it in itens if it.get("cupom")} - set(liberados or {}))
     if liberados is not None and fora:
         print(f"[awin] cupons no site da KaBuM que não estão na lista da Awin: {', '.join(fora)}")
-    if cc.get("so_autorizados"):
+    if cc.get("so_autorizados", True):  # sem a lista da Awin, nenhum cupom é usado: vale o preço normal
         for it in itens:
             if it.get("cupom") and it["cupom"]["codigo"] not in (liberados or {}):
                 it["cupom"] = None

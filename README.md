@@ -20,8 +20,9 @@ As que têm cupom saem primeiro e, em cada grupo, as de maior desconto real. Ofe
 
 ## Cupons
 - Os cupons vêm do selo "CUPOM XYZ" dos produtos da KaBuM. O preço postado já é o final, com o cupom.
-- A KaBuM cancela a comissão de venda com cupom que não foi enviado pela Awin. Com o segredo AWIN_TOKEN (Awin > Configurações do usuário > API credentials), o log de cada coleta lista os cupons liberados e os que estão fora da lista.
-- Para divulgar só os liberados, mude `cupons.so_autorizados` para true em config/ofertas.json.
+- A KaBuM cancela a comissão de venda com cupom que não foi enviado pela Awin. Por isso o bot só usa cupom que está na lista da Awin e na validade; o resto é avaliado pelo preço sem cupom.
+- A lista vem da API da Awin, com o segredo AWIN_TOKEN (Awin > Configurações do usuário > API credentials > Personal Access Token). Sem o segredo, nenhum cupom da KaBuM é usado.
+- O log de cada coleta mostra os cupons liberados e os que estão no site mas fora da lista.
 
 ## Mercado Livre
 O site do Mercado Livre bloqueia robôs, então o bot usa a API oficial: lista os mais vendidos de Games (só PlayStation e Nintendo) e pega o preço do catálogo.
