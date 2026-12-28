@@ -40,6 +40,7 @@
   "convite": "",
   "_ajuda": {
     "awin_affid": "seu ID de publisher na Awin (aparece no painel depois de aprovado)",
+    "reserva_desconto_pct": "(em selecao) com o canal parado e nada novo, também pode sair produto vendido pela KaBuM com esse % de desconto da loja e no menor preço dos últimos 30 dias (0 = desliga)",
     "amazon_tag": "sua tag de afiliado Amazon, ex.: seunome-20",
     "convite": "link de convite do grupo",
     "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
@@ -56,8 +57,9 @@
     "sem_historico_pct": 30,
     "queda_para_repetir_pct": 5,
     "dias_para_repetir": 7,
-    "repetir_parado_min": 120,
-    "repetir_apos_horas": 24,
+    "repetir_parado_min": 240,
+    "repetir_apos_horas": 168,
+    "reserva_desconto_pct": 20,
     "excluir_palavras": ["carregador", "charging", "dock", "câmera", "camera"]
   },
   "cupons": {

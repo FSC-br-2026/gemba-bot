@@ -504,8 +504,12 @@ def tirar_repetidas(boas, hist, cfg):
     return novas
 
 
-def escolher_repeticao(boas, cfg):
-    """Canal parado e sem oferta nova: devolve [a melhor oferta ainda válida já postada há tempo] ou []."""
+def escolher_repeticao(boas, reserva, cfg):
+    """Canal parado e sem oferta nova: devolve [uma oferta que não apareceu no canal há dias] ou [].
+
+    Tenta primeiro as boas e depois a reserva, de preferência de um tipo diferente do último post
+    (para não sair um controle atrás do outro).
+    """
     c = selecao.config(cfg)
     if not c["repetir_parado_min"] or ler_json("fila.json", []):
         return []
@@ -517,11 +521,18 @@ def escolher_repeticao(boas, cfg):
     enviados = ler_json("enviados.json", {})
     # a mesma oferta em outra cor ou loja também conta como postada há pouco
     recentes = {selecao.familia(k) for k, v in enviados.items() if agora - datetime.fromisoformat(v["quando"]) < limite}
-    for it in boas:  # já vem com cupom primeiro e da maior nota para a menor
+    ultima = max(enviados, key=lambda k: datetime.fromisoformat(enviados[k]["quando"]), default="")
+    livres = []
+    for it in boas + reserva:  # cada lista já vem na ordem de prioridade
         k = chave_post(montar_post(it, cfg, ""))
-        if k in enviados and selecao.familia(k) not in recentes:
-            return [it]
-    return []
+        if selecao.familia(k) not in recentes:
+            livres.append((tipo_do_post(k) == tipo_do_post(ultima), it))
+    return [min(livres, key=lambda x: x[0])[1]] if livres else []
+
+
+def tipo_do_post(chave):
+    """Categoria no começo da chave do post (controle, console, mídia-física, gift-card)."""
+    return next((t for t in ("controle", "console", "gift-card") if chave.startswith(t)), "jogo")
 
 
 def main():
@@ -587,11 +598,18 @@ def main():
     boas = [it for it in boas if it["loja"] != "Mercado Livre" or it.get("link_afiliado")]
     boas.sort(key=lambda it: (bool(it.get("cupom")), it["nota"]), reverse=True)  # com cupom primeiro
     n_boas = len(boas)
+    reserva = []
+    for it in itens:
+        if it["nota"] is None:
+            nota = selecao.avaliar_reserva(it, hist[it["id"]]["precos"], HOJE, cfg)
+            if nota is not None:
+                reserva.append(dict(it, nota=nota))
+    reserva.sort(key=lambda it: (bool(it.get("cupom")), it["nota"]), reverse=True)
     novas = tirar_repetidas(boas, hist, cfg)
     n_novas = len(novas)
-    boas = novas or escolher_repeticao(boas, cfg)
+    boas = novas or escolher_repeticao(boas, reserva, cfg)
     if boas and not n_novas:
-        print(f"[repetição] canal parado e sem oferta nova: volta {boas[0]['nome']}")
+        print(f"[repetição] canal parado e sem oferta nova: posta {boas[0]['nome']}")
     # no máximo max_por_grupo por categoria, para variar
     # (cada loja tem as suas vagas, para a Shopee não tomar o lugar da KaBuM e vice-versa)
     # e o teto de ofertas por coleta também é por loja (a KaBuM sozinha enchia as 40 vagas)
@@ -611,7 +629,7 @@ def main():
     with open(f"{PASTA}/mensagem_{HOJE}.txt", "w", encoding="utf-8") as f:
         f.write(msg)
     n_min = sum(1 for it in itens if it["situacao"] == "minimo")
-    print(f"{len(itens)} produtos monitorados, {n_boas} valem a pena ({n_novas} ainda não postadas), {n_min} no menor preço histórico, "
+    print(f"{len(itens)} produtos monitorados, {n_boas} valem a pena ({n_novas} ainda não postadas), {len(reserva)} de reserva, {n_min} no menor preço histórico, "
           f"{len(final)} na mensagem. Artes e legendas em: {pasta_posts}")
     print(msg)
 
