@@ -17,8 +17,9 @@ PADRAO = {
     "acima_do_minimo_pct": 5,      # precisa estar no máximo 5% acima do menor preço da janela
     "queda_para_repetir_pct": 5,   # já postada só volta se ficar pelo menos 5% mais barata...
     "dias_para_repetir": 7,        # ...ou se subiu e caiu de novo, depois de 7 dias
-    "repetir_parado_min": 120,     # canal parado há tantos minutos e nada novo: volta a melhor oferta válida (0 = nunca)
-    "repetir_apos_horas": 24,      # só entre as que foram postadas há mais tempo que isso
+    "repetir_parado_min": 240,     # canal parado há tantos minutos e nada novo: posta uma oferta já conhecida (0 = nunca)
+    "repetir_apos_horas": 168,     # ...que não tenha aparecido no canal nesse tempo (7 dias)
+    "reserva_desconto_pct": 20,    # ...ou um produto vendido pela KaBuM com esse desconto na loja (0 = desliga)
     "excluir_palavras": ["carregador", "charging", "dock", "câmera", "camera"],
 }
 
@@ -31,14 +32,22 @@ def minimo_do_grupo(it, c):
     return next((v for k, v in c["desconto_real_pct"].items() if it["grupo"].startswith(k)), 15)
 
 
+def excluido(it, c):
+    nome = it["nome"].lower()
+    return any(re.search(r"\b" + re.escape(p) + r"\b", nome) for p in c["excluir_palavras"])
+
+
+def precos_da_janela(precos, hoje, c):
+    inicio = (datetime.strptime(hoje, "%Y-%m-%d") - timedelta(days=c["historico_dias"])).strftime("%Y-%m-%d")
+    return [v for d, v in precos.items() if inicio <= d < hoje]
+
+
 def avaliar(it, precos, hoje, cfg):
     """Nota da oferta (% de desconto real) ou None se não vale postar. precos: {dia: preço} do histórico."""
     c = config(cfg)
-    nome = it["nome"].lower()
-    if any(re.search(r"\b" + re.escape(p) + r"\b", nome) for p in c["excluir_palavras"]):
+    if excluido(it, c):
         return None
-    inicio = (datetime.strptime(hoje, "%Y-%m-%d") - timedelta(days=c["historico_dias"])).strftime("%Y-%m-%d")
-    antes = [v for d, v in precos.items() if inicio <= d < hoje]
+    antes = precos_da_janela(precos, hoje, c)
     if len(antes) >= c["historico_min_dias"]:
         normal, exigido = statistics.median(antes), minimo_do_grupo(it, c)
         if it["preco"] > min(antes) * (1 + c["acima_do_minimo_pct"] / 100):
@@ -52,6 +61,25 @@ def avaliar(it, precos, hoje, cfg):
         return None
     nota = round(100 * (1 - it["preco"] / normal), 1)
     return nota if nota >= exigido else None
+
+
+def avaliar_reserva(it, precos, hoje, cfg):
+    """Nota (% de desconto da loja) da oferta que só serve para variar o canal quando não há nada novo, ou None.
+
+    São preços bons que não mudaram há dias, por isso não passam em avaliar(). Exige vendedor de confiança
+    (o "De" de parceiro não é confiável) e o menor preço que o bot já viu na janela.
+    """
+    c = config(cfg)
+    vendedor = (it.get("vendedor") or "").strip().lower()
+    if (not c["reserva_desconto_pct"] or excluido(it, c)
+            or not any(vendedor.startswith(v) for v in c["sem_historico_vendedores"])):
+        return None
+    antes = precos_da_janela(precos, hoje, c)
+    preco_loja = (it.get("cupom") or {}).get("preco_sem_cupom") or it["preco"]  # o histórico não inclui cupom
+    if len(antes) < c["historico_min_dias"] or preco_loja > min(antes) or it["de"] <= 0:
+        return None
+    nota = round(100 * (1 - it["preco"] / it["de"]), 1)
+    return nota if nota >= c["reserva_desconto_pct"] else None
 
 
 def ficou_mais_barata(preco, anterior, cfg):
