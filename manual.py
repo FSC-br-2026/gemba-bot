@@ -8,7 +8,8 @@ e o texto na legenda da foto):
     Controle DualSense Midnight Black
     de 499 por 379,90
     10x de 37,99           (opcional)
-    Cupom GAMER10 na página (opcional: até 2 linhas extras viram tópicos)
+    Cupom GAMER10          (opcional, código em maiúsculas: ganha destaque na arte e na legenda)
+    Frete grátis           (opcional: até 2 linhas extras viram tópicos)
 
 O bot lê as mensagens, monta arte + legenda no padrão do grupo e põe a oferta no começo da fila.
 Só aceita mensagens do id em TELEGRAM_ADMIN_ID. Sem esse segredo, responde dizendo qual é o seu id.
@@ -29,7 +30,7 @@ API = f"https://api.telegram.org/bot{TOKEN}"
 
 AJUDA = ("Mande a oferta assim (com a foto do produto, e o texto na legenda):\n\n"
          "https://link.amazon/xxxxxx\nNome do produto\nde 499 por 379,90\n10x de 37,99 (opcional)\n"
-         "Cupom ou observação (opcional, até 2 linhas)\n\n"
+         "Cupom GAMER10 (opcional)\nObservação (opcional, até 2 linhas)\n\n"
          "Use o link curto do SiteStripe (link.amazon ou amzn.to), que já leva a sua tag.")
 
 
@@ -98,7 +99,7 @@ def interpretar(texto):
     linhas = [l.strip() for l in (texto or "").splitlines() if l.strip()]
     url = nome = parcelas = None
     de = por = None
-    loja = None
+    loja = cupom = None
     extras = []
     for l in linhas:
         m = re.search(r"https?://\S+", l)
@@ -108,6 +109,11 @@ def interpretar(texto):
         low = l.lower()
         if low.startswith("loja:"):
             loja = l.split(":", 1)[1].strip()
+            continue
+        # "Cupom GAMER10": o código precisa estar em maiúsculas ("cupom na página" continua sendo observação)
+        mc = re.match(r"(?i:(?:use o )?cupom)\s*:?\s*([A-Z0-9_-]{3,30})$", l)
+        if mc and cupom is None:
+            cupom = mc.group(1)
             continue
         mp = re.search(r"\bpor\s+" + NUM, l, re.I)
         if mp and por is None:
@@ -127,7 +133,8 @@ def interpretar(texto):
             nome = l
         else:
             extras.append(l.lstrip("-•* ").strip())
-    return {"url": url, "nome": nome, "de": de, "por": por, "parcelas": parcelas, "loja": loja, "extras": extras[:2]}
+    return {"url": url, "nome": nome, "de": de, "por": por, "parcelas": parcelas, "loja": loja,
+            "cupom": cupom, "extras": extras[:2]}
 
 
 def baixar_foto(msg, destino):
@@ -154,6 +161,7 @@ def criar_post(msg, d, cfg, hist):
         "loja": loja, "nome": d["nome"], "categoria": "", "grupo": "Jogos",
         "preco": round(d["por"], 2), "de": round(de, 2), "url": link, "link_curto": link,
         "parcelas": d["parcelas"] or "", "pix": loja != "Amazon", "bullets": d["extras"],
+        "cupom": {"codigo": d["cupom"]} if d["cupom"] else None,
         "oferta_ate": None, "vendedor": "", "disponivel": True, "imagem": "",
     }
     O.atualizar_historico(hist, it)
@@ -173,6 +181,7 @@ def criar_post(msg, d, cfg, hist):
         "condicao": "à vista no Pix" if it["parcelas"] and it["pix"] else "",
         "parcelas": f"ou {it['parcelas']} sem juros" if it["parcelas"] else "",
         "loja": loja, "historico": {"minimo": "menor", "perto": "perto", "baixou": "baixou"}.get(sit, ""),
+        "cupom": d["cupom"] or "",
     }
     with open(base + ".json", "w", encoding="utf-8") as f:
         json.dump(arte, f, ensure_ascii=False)

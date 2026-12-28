@@ -14,7 +14,8 @@ dados.json:
   "parcelas": "ou 10x de R$ 39,90 sem juros",  # opcional
   "loja": "KaBuM!",               # vira a logo de assets/lojas/ (nome sem acento/espaço)
   "historico": "menor",          # "menor", "perto", "baixou" ou vazio
-  "cupom": "TIOLOGAN",           # opcional: tíquete "USE O CUPOM" no canto do cartão
+  "cupom": "TIOLOGAN",           # opcional: faixa de cupom na base do cartão
+  "cupom_valor": "45% OFF",      # opcional: valor do cupom, na mesma faixa
   "recorte": [0.23, 0, 1, 1]      # opcional: corta a foto (frações)
 }
 """
@@ -120,13 +121,14 @@ def gerar(d, saida):
     if d.get("recorte"):  # [esq, topo, dir, baixo] em fração da foto
         e, t, r, b = d["recorte"]
         foto = foto.crop((int(e * foto.width), int(t * foto.height), int(r * foto.width), int(b * foto.height)))
-    lado = min(iw - 80, ih - 40)
+    faixa_cupom = 116 if d.get("cupom") else 0  # a faixa do cupom ocupa a base do cartão
+    lado = min(iw - 80, ih - 40 - faixa_cupom)
     foto.thumbnail((lado, lado), Image.LANCZOS)
     if foto.width < lado and foto.height < lado:
         k = lado / max(foto.size)
         foto = foto.resize((int(foto.width * k), int(foto.height * k)), Image.LANCZOS)
     fx = cx0 + (cw - foto.width) // 2
-    fy = cy0 + (ch - foto.height) // 2
+    fy = cy0 + (ch - faixa_cupom - foto.height) // 2
     img.paste(foto, (fx, fy))
     dr = ImageDraw.Draw(img)
 
@@ -151,21 +153,31 @@ def gerar(d, saida):
         dr.rounded_rectangle((x0, y0, x1, y0 + 52), 12, fill=cor)
         dr.text(((x0 + x1) / 2, y0 + 26), txt, font=f_h, fill=FUNDO if hist == "menor" else BRANCO, anchor="mm")
 
-    # Cupom (canto inferior esquerdo do cartão), estilo tíquete
+    # Cupom: faixa em toda a base do cartão, estilo tíquete ("CUPOM 45% OFF | TIOLOGAN")
     if d.get("cupom"):
-        f_c1 = fonte("Inter-Bold.otf", 26)
-        f_c2 = fonte("Inter-Black.otf", 40)
-        t1, t2 = "USE O CUPOM", d["cupom"].upper()
-        w1, w2 = dr.textlength(t1, font=f_c1), dr.textlength(t2, font=f_c2)
-        x0, y1 = cx0 + 28, cy1 - 28
-        y0 = y1 - 72
-        x1 = x0 + 24 + w1 + 36 + w2 + 28
-        dr.rounded_rectangle((x0, y0, x1, y1), 14, fill=LARANJA)
-        dr.text((x0 + 24, (y0 + y1) / 2), t1, font=f_c1, fill=FUNDO, anchor="lm")
-        xs = x0 + 24 + w1 + 18
-        for yy in range(int(y0) + 8, int(y1) - 8, 12):  # picote
-            dr.line((xs, yy, xs, yy + 6), fill=FUNDO, width=3)
-        dr.text((xs + 18, (y0 + y1) / 2), t2, font=f_c2, fill=FUNDO, anchor="lm")
+        x0, x1, y1 = cx0 + 24, cx1 - 24, cy1 - 24
+        y0 = y1 - 100
+        dr.rounded_rectangle((x0, y0, x1, y1), 18, fill=LARANJA)
+        meio = (y0 + y1) / 2
+        valor = d.get("cupom_valor", "")
+        f_v = fonte("Inter-Black.otf", 46)
+        if valor:
+            dr.text((x0 + 30, meio - 24), "CUPOM", font=fonte("Inter-Bold.otf", 24), fill=FUNDO, anchor="lm")
+            dr.text((x0 + 30, meio + 17), valor, font=f_v, fill=FUNDO, anchor="lm")
+            xs = x0 + 30 + dr.textlength(valor, font=f_v) + 30
+        else:
+            t = "USE O CUPOM"
+            f_t = fonte("Inter-Black.otf", 34)
+            dr.text((x0 + 30, meio), t, font=f_t, fill=FUNDO, anchor="lm")
+            xs = x0 + 30 + dr.textlength(t, font=f_t) + 30
+        for r in (y0, y1):  # recortes do tíquete
+            dr.ellipse((xs - 13, r - 13, xs + 13, r + 13), fill=BRANCO)
+        for yy in range(int(y0) + 20, int(y1) - 18, 14):  # picote
+            dr.line((xs, yy, xs, yy + 7), fill=FUNDO, width=3)
+        codigo, tam = d["cupom"].upper(), 64
+        while tam > 24 and dr.textlength(codigo, font=fonte("Inter-Black.otf", tam)) > x1 - xs - 50:
+            tam -= 2
+        dr.text(((xs + x1) / 2, meio), codigo, font=fonte("Inter-Black.otf", tam), fill=FUNDO, anchor="mm")
 
     # Faixa de preço
     base = 790
