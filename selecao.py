@@ -20,6 +20,9 @@ PADRAO = {
     "repetir_parado_min": 240,     # canal parado há tantos minutos e nada novo: posta uma oferta já conhecida (0 = nunca)
     "repetir_apos_horas": 168,     # ...que não tenha aparecido no canal nesse tempo (7 dias)
     "reserva_desconto_pct": 20,    # ...ou um produto vendido pela KaBuM com esse desconto na loja (0 = desliga)
+    "mercado_pct": 15,             # ...ou um jogo com preço pelo menos 15% menor que o de todos os outros vendedores (0 = desliga)
+    "mercado_max_vezes": 1.5,      # rival parceiro acima de 1,5x o preço da oferta é preço inflado: sozinho não serve de comparação
+    "candidatas_min": 180,         # oferta de reserva vista há até tantos minutos ainda pode ser postada
     "excluir_palavras": ["carregador", "charging", "dock", "câmera", "camera"],
 }
 
@@ -80,6 +83,70 @@ def avaliar_reserva(it, precos, hoje, cfg):
         return None
     nota = round(100 * (1 - it["preco"] / it["de"]), 1)
     return nota if nota >= c["reserva_desconto_pct"] else None
+
+
+# ---------------- Comparação entre vendedores ----------------
+_GENERICAS = set("""jogo jogos game games para de do da dos das e em com o a no na the of midia fisica novo lacrado original
+sony nintendo playstation switch ps4 ps5 standard standart edition edicao padrao br eur pt portugues dublado legendado
+legendas lancamento envio imediato pronta entrega versao nacional""".split())
+
+
+def chave_produto(nome):
+    """(plataforma, palavras do título) para reconhecer o mesmo jogo em vendedores diferentes, ou None.
+
+    Palavras como Deluxe, Ultimate e Remake ficam na chave: edições diferentes não são comparadas.
+    """
+    t = unicodedata.normalize("NFKD", nome.replace("’", "'")).encode("ascii", "ignore").decode().lower().replace("'", "")
+    plataformas = set()
+    for p, padrao in (("ps5", r"\bps ?5|playstation ?5"), ("ps4", r"\bps ?4|playstation ?4"),
+                      ("sw2", r"switch ?2"), ("sw", r"switch(?! ?2)")):
+        if re.search(padrao, t):
+            plataformas.add(p)
+    if len(plataformas) != 1:
+        return None
+    t = re.sub(r"\s-\s+(?=[a-z0-9-]*\d{3})[a-z0-9-]{6,}$", "", t)  # código do fabricante no fim
+    t = re.sub(r"playstation ?[45]|\bps ?[45]|switch ?2", " ", t)
+    palavras = {p for p in re.findall(r"[a-z0-9]+", t) if p not in _GENERICAS}
+    return (plataformas.pop(), " ".join(sorted(palavras))) if palavras else None
+
+
+def _vendedor(nome):
+    v = re.sub(r"[^a-z0-9]", "", (nome or "").lower())
+    return "kabum" if v.startswith("kabum") else v  # a KaBuM também vende na Shopee
+
+
+def precos_do_mercado(hist, hoje):
+    """{chave do produto: {vendedor: menor preço}} dos jogos vistos hoje ou ontem em qualquer loja."""
+    ontem = (datetime.strptime(hoje, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
+    mercado = {}
+    for h in hist.values():
+        preco = h["precos"].get(hoje) or h["precos"].get(ontem)
+        if not preco or not h.get("vendedor") or not (h.get("grupo") or "").startswith("Jogos"):
+            continue
+        k = chave_produto(h["nome"])
+        if k:
+            v = _vendedor(h["vendedor"])
+            vendedores = mercado.setdefault(k, {})
+            vendedores[v] = min(preco, vendedores.get(v, preco))
+    return mercado
+
+
+def avaliar_mercado(it, precos, mercado, hoje, cfg):
+    """(nota, menor preço dos outros vendedores) do jogo bem mais barato que em qualquer outro vendedor, ou None."""
+    c = config(cfg)
+    if not c["mercado_pct"] or not it["grupo"].startswith("Jogos") or excluido(it, c):
+        return None
+    antes = precos_da_janela(precos, hoje, c)
+    if antes and it["preco"] > min(antes) * (1 + c["acima_do_minimo_pct"] / 100):
+        return None
+    outros = {v: p for v, p in mercado.get(chave_produto(it["nome"]), {}).items() if v != _vendedor(it.get("vendedor"))}
+    if not outros:
+        return None
+    menor = min(outros.values())
+    if "kabum" not in outros and menor > it["preco"] * c["mercado_max_vezes"]:
+        return None
+    nota = round(100 * (1 - it["preco"] / menor), 1)
+    return (nota, menor) if nota >= c["mercado_pct"] else None
 
 
 def ficou_mais_barata(preco, anterior, cfg):
