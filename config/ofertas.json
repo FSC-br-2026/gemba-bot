@@ -44,6 +44,7 @@
     "reserva_desconto_pct": "(em selecao) com o canal parado e nada novo, também pode sair produto vendido pela KaBuM com esse % de desconto da loja e no menor preço dos últimos 30 dias (0 = desliga)",
     "paginas_extras_kabum": "páginas a mais de cada departamento da KaBuM por coleta, em rodízio (0 = desliga)",
     "mercado": "(em selecao) mercado_pct = com o canal parado, também sai jogo pelo menos esse % mais barato que em todos os outros vendedores (0 = desliga)",
+    "headsets": "headsets vendidos pela KaBuM que funcionam no PlayStation ou no Switch: desconto mínimo da loja, máximo por dia e minutos entre um e outro (ativo: false = desliga)",
     "amazon_tag": "sua tag de afiliado Amazon, ex.: seunome-20",
     "convite": "link de convite do grupo",
     "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
@@ -71,6 +72,12 @@
   "cupons": {
     "ativo": true,
     "so_autorizados": true
+  },
+  "headsets": {
+    "ativo": true,
+    "desconto_pct": 30,
+    "max_por_dia": 3,
+    "intervalo_min": 300
   },
   "shopee": {
     "ativo": true,

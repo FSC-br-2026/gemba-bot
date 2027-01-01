@@ -176,7 +176,7 @@ def familia(chave):
     """Identifica o produto pela chave do post, sem loja, cor e palavras genéricas."""
     t = unicodedata.normalize("NFKD", chave).encode("ascii", "ignore").decode().lower()
     t = re.sub(r"-via-[a-z0-9-]+$", "", t)
-    t = re.sub(r"^(midia-fisica|gift-card|console|controle)-", "", t)
+    t = re.sub(r"^(midia-fisica|gift-card|console|controle|headset)-", "", t)
     t = re.sub(r"playstation-([45])\b", r"ps\1", t)
     t = re.sub(r"\bps-([45])\b", r"ps\1", t)
     return " ".join(sorted({p for p in t.split("-") if p and p not in _IGNORAR}))
