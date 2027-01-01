@@ -14,6 +14,7 @@
     "Gift Cards": "gift card"
   },
   "departamentos_kabum": ["gamer/playstation", "gamer/nintendo"],
+  "paginas_extras_kabum": 2,
   "categorias_validas": [
     "Games/Playstation",
     "Games/Nintendo",
@@ -41,6 +42,8 @@
   "_ajuda": {
     "awin_affid": "seu ID de publisher na Awin (aparece no painel depois de aprovado)",
     "reserva_desconto_pct": "(em selecao) com o canal parado e nada novo, também pode sair produto vendido pela KaBuM com esse % de desconto da loja e no menor preço dos últimos 30 dias (0 = desliga)",
+    "paginas_extras_kabum": "páginas a mais de cada departamento da KaBuM por coleta, em rodízio (0 = desliga)",
+    "mercado": "(em selecao) mercado_pct = com o canal parado, também sai jogo pelo menos esse % mais barato que em todos os outros vendedores (0 = desliga)",
     "amazon_tag": "sua tag de afiliado Amazon, ex.: seunome-20",
     "convite": "link de convite do grupo",
     "max_por_grupo": "máximo de ofertas por categoria em cada coleta",
@@ -57,9 +60,12 @@
     "sem_historico_pct": 30,
     "queda_para_repetir_pct": 5,
     "dias_para_repetir": 7,
-    "repetir_parado_min": 240,
+    "repetir_parado_min": 150,
     "repetir_apos_horas": 168,
     "reserva_desconto_pct": 20,
+    "mercado_pct": 15,
+    "mercado_max_vezes": 1.5,
+    "candidatas_min": 180,
     "excluir_palavras": ["carregador", "charging", "dock", "câmera", "camera"]
   },
   "cupons": {
@@ -77,6 +83,16 @@
       "Controles PlayStation": "controle dualsense",
       "Controles Nintendo": "controle nintendo switch joy-con pro controller"
     },
+    "buscas_extras": {
+      "Jogos PS5": ["god of war ps5", "spider-man ps5", "resident evil ps5", "assassins creed ps5", "elden ring ps5",
+        "ea sports fc ps5", "call of duty ps5", "mortal kombat ps5", "dragon ball ps5", "naruto ps5", "red dead ps5",
+        "gta ps5", "sonic ps5", "lego ps5", "cyberpunk ps5", "final fantasy ps5", "horizon ps5"],
+      "Jogos PS4": ["god of war ps4", "spider-man ps4", "resident evil ps4", "assassins creed ps4", "call of duty ps4",
+        "mortal kombat ps4", "dragon ball ps4", "ea sports fc ps4"],
+      "Jogos Nintendo Switch": ["zelda nintendo switch", "mario nintendo switch", "pokemon nintendo switch",
+        "kirby nintendo switch", "donkey kong nintendo switch", "metroid nintendo switch", "mario kart nintendo switch"]
+    },
+    "extras_por_coleta": 2,
     "nota_minima": 4.6,
     "vendas_minimas": 5,
     "max_por_grupo": 8,

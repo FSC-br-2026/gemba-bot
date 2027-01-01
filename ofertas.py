@@ -58,11 +58,11 @@ def mes_ano(data):
 
 
 # ---------------- KaBuM ----------------
-def kabum_busca(termo, paginas=2, departamento=False):
+def kabum_busca(termo, paginas=2, departamento=False, inicio=1):
     """Produtos de uma busca ou, com departamento=True, de uma página de departamento (ex.: "gamer/playstation")."""
     itens = []
     caminho = termo if departamento else "busca/" + urllib.parse.quote(termo.replace(" ", "-"))
-    for pg in range(1, paginas + 1):
+    for pg in range(inicio, inicio + paginas):
         url = f"https://www.kabum.com.br/{caminho}?page_number={pg}&page_size=100"
         try:
             html = urllib.request.urlopen(url, timeout=30).read().decode("utf-8", "replace")
@@ -80,6 +80,19 @@ def kabum_busca(termo, paginas=2, departamento=False):
         if len(dados) < 100:
             break
         time.sleep(2)
+    return itens
+
+
+def kabum_paginas_extras(dep, cfg):
+    """Páginas do departamento depois das 2 primeiras, algumas por coleta, em rodízio (kabum_rodizio.json)."""
+    n = cfg.get("paginas_extras_kabum", 0)
+    if not n:
+        return []
+    rodizio = ler_json("kabum_rodizio.json", {})
+    inicio = max(3, rodizio.get(dep, 3))
+    itens = kabum_busca(dep, paginas=n, departamento=True, inicio=inicio)
+    rodizio[dep] = inicio + n if len(itens) >= 100 * n else 3  # chegou ao fim: volta ao começo
+    salvar_json("kabum_rodizio.json", rodizio)
     return itens
 
 
@@ -234,6 +247,7 @@ def atualizar_historico(hist, item):
     anterior_min, anterior_data = h["min_preco"], h["min_data"]
     anteriores = {d: v for d, v in h["precos"].items() if d != HOJE}
     h["nome"], h["url"] = item["nome"], item["url"]
+    h["vendedor"], h["grupo"] = item.get("vendedor", ""), item.get("grupo", "")  # para comparar vendedores
     h["precos"][HOJE] = min(item["preco"], h["precos"].get(HOJE, 1e12))
     if item["preco"] < h["min_preco"]:
         h["min_preco"], h["min_data"] = item["preco"], HOJE
@@ -374,6 +388,8 @@ def montar_post(it, cfg, hora):
     elif sit == "baixou":
         d_ult, v_ult = it["hist_ultimo_diferente"]
         L.append(f"📉 Estava {brl(v_ult)} em {dia_mes(d_ult)}.")
+    if it.get("preco_outros"):
+        L.append(f"💰 No vendedor mais barato depois deste: {brl(it['preco_outros'])}.")
     L += [f"- {x}" for x in b]
     if cup:  # texto exigido pelas regras do programa de afiliados da KaBuM (Awin)
         L.append("_Sujeito a disponibilidade do lote de cupons_")
@@ -504,6 +520,20 @@ def tirar_repetidas(boas, hist, cfg):
     return novas
 
 
+def juntar_candidatas(reserva, lidos, cfg):
+    """Reserva desta coleta mais a das últimas coletas (o rodízio não lê todos os produtos toda vez).
+
+    Um produto lido agora vale só pelo que mostrou agora: se subiu de preço ou acabou, sai da lista.
+    """
+    agora = int(time.time())
+    guardadas = [it for it in ler_json("candidatas.json", [])
+                 if it["id"] not in lidos and agora - it["visto"] <= selecao.config(cfg)["candidatas_min"] * 60]
+    todas = [dict(it, visto=agora) for it in reserva] + guardadas
+    todas.sort(key=lambda it: (bool(it.get("cupom")), it["nota"]), reverse=True)
+    salvar_json("candidatas.json", todas)
+    return todas
+
+
 def escolher_repeticao(boas, reserva, cfg):
     """Canal parado e sem oferta nova: devolve [uma oferta que não apareceu no canal há dias] ou [].
 
@@ -540,18 +570,20 @@ def main():
     configurar_historico(cfg)
     hist = ler_json("historico.json", {})
     agora = int(time.time())
-    vistos = {}
+    vistos, lidos = {}, set()
     for grupo, termo in cfg["buscas_kabum"].items():
         for p in kabum_busca(termo):
             it = kabum_normalizar(p, agora)
+            lidos.add(it["id"])
             it["grupo"] = grupo
             if valido(it, cfg) and it["id"] not in vistos:
                 vistos[it["id"]] = it
         time.sleep(2)
     # departamentos: trazem produtos (e cupons) que as buscas acima não mostram
     for dep in cfg.get("departamentos_kabum", []):
-        for p in kabum_busca(dep, departamento=True):
+        for p in kabum_busca(dep, departamento=True) + kabum_paginas_extras(dep, cfg):
             it = kabum_normalizar(p, agora)
+            lidos.add(it["id"])
             it["grupo"] = grupo_da_categoria(it["categoria"])
             if it["grupo"] and valido(it, cfg):
                 vistos.setdefault(it["id"], it)
@@ -598,13 +630,20 @@ def main():
     boas = [it for it in boas if it["loja"] != "Mercado Livre" or it.get("link_afiliado")]
     boas.sort(key=lambda it: (bool(it.get("cupom")), it["nota"]), reverse=True)  # com cupom primeiro
     n_boas = len(boas)
-    reserva = []
+    reserva, n_mercado = [], 0
+    mercado = selecao.precos_do_mercado(hist, HOJE)
     for it in itens:
         if it["nota"] is None:
-            nota = selecao.avaliar_reserva(it, hist[it["id"]]["precos"], HOJE, cfg)
+            precos = hist[it["id"]]["precos"]
+            nota = selecao.avaliar_reserva(it, precos, HOJE, cfg)
+            comparado = selecao.avaliar_mercado(it, precos, mercado, HOJE, cfg)
+            if comparado:
+                n_mercado += 1
+                it["preco_outros"] = comparado[1]
+                nota = max(nota or 0, comparado[0])
             if nota is not None:
                 reserva.append(dict(it, nota=nota))
-    reserva.sort(key=lambda it: (bool(it.get("cupom")), it["nota"]), reverse=True)
+    reserva = juntar_candidatas(reserva, lidos | set(vistos), cfg)
     novas = tirar_repetidas(boas, hist, cfg)
     n_novas = len(novas)
     boas = novas or escolher_repeticao(boas, reserva, cfg)
@@ -629,7 +668,7 @@ def main():
     with open(f"{PASTA}/mensagem_{HOJE}.txt", "w", encoding="utf-8") as f:
         f.write(msg)
     n_min = sum(1 for it in itens if it["situacao"] == "minimo")
-    print(f"{len(itens)} produtos monitorados, {n_boas} valem a pena ({n_novas} ainda não postadas), {len(reserva)} de reserva, {n_min} no menor preço histórico, "
+    print(f"{len(itens)} produtos monitorados, {n_boas} valem a pena ({n_novas} ainda não postadas), {len(reserva)} de reserva ({n_mercado} mais baratas que nos outros vendedores), {n_min} no menor preço histórico, "
           f"{len(final)} na mensagem. Artes e legendas em: {pasta_posts}")
     print(msg)
 

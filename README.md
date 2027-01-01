@@ -15,7 +15,7 @@ Só é postada a oferta que está bem abaixo do preço normal do produto (median
 - jogos e controles: 15% ou mais; consoles: 8% ou mais; gift cards: 5% ou mais; e no máximo 5% acima do menor preço visto no período;
 - produto com menos de 5 dias de histórico: só se for vendido pela própria KaBuM e com 30% ou mais de desconto na loja;
 - oferta já postada não repete: volta só se cair mais 5%, ou se o preço subiu e caiu de novo depois de 7 dias. A mesma oferta em outra cor ou loja conta como repetida por 24h.
-- canal parado há 4h e nenhuma oferta nova: sai uma oferta que não apareceu no canal nos últimos 7 dias. Pode ser uma que ainda vale a pena ou, na falta dela, um produto vendido pela KaBuM com 20% ou mais de desconto da loja e no menor preço dos últimos 30 dias. Se não houver nenhuma, o canal fica quieto.
+- canal parado há 2h30 e nenhuma oferta nova: sai uma oferta que não apareceu no canal nos últimos 7 dias. Pode ser uma que ainda vale a pena ou, na falta dela, um produto vendido pela KaBuM com 20% ou mais de desconto da loja e no menor preço dos últimos 30 dias, ou um jogo 15% ou mais barato que em todos os outros vendedores da KaBuM e da Shopee (a legenda mostra o preço do vendedor seguinte; um parceiro com preço inflado, acima de 1,5x, não serve de comparação sozinho). Se não houver nenhuma, o canal fica quieto.
 As que têm cupom saem primeiro e, em cada grupo, as de maior desconto real. Ofertas manuais não passam por esse filtro. Ajuste os números em config/ofertas.json, chave `selecao`.
 
 ## Cupons

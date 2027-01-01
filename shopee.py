@@ -24,6 +24,8 @@ PADRAO = {
         "Controles PlayStation": "controle dualsense",
         "Controles Nintendo": "controle nintendo switch joy-con pro controller",
     },
+    "buscas_extras": {},         # grupo: [termos], poucas por coleta, para achar mais jogos
+    "extras_por_coleta": 2,
     # cada grupo só aceita anúncio cujo nome tenha uma destas palavras
     "exigir": {
         "PS5": ["ps5", "playstation 5"], "PS4": ["ps4", "playstation 4"],
@@ -33,7 +35,7 @@ PADRAO = {
                          "secundaria", "secundária", "psn", "envio imediato via", "download", "pendrive",
                          "desbloqueado", "destravado", "replica", "réplica", "paralelo", "similar",
                          "compativel", "compatível", "kit 2", "kit com", "escolha", "lote", "carregador",
-                         "dock", "base de", "portal", "ps2", "playstation 2", "ps3", "playstation 3", "ps1", "retro", "usado", "suporte", "case", "capa", "pelicula", "película", "grip", "cabo"],
+                         "dock", "base de", "chaveiro", "camiseta", "regata", "poster", "impressao 3d", "impressão 3d", "portal", "ps2", "playstation 2", "ps3", "playstation 3", "ps1", "retro", "usado", "suporte", "case", "capa", "pelicula", "película", "grip", "cabo"],
     "lojas": [1, 2, 4],          # tipo de loja: 1 = Shopee Mall (oficial), 2 = Indicado, 4 = Indicado+
     "nota_minima": 4.6,
     "vendas_minimas": 5,
@@ -134,18 +136,24 @@ def coletar(cfg, pasta=None):
         return []
     c["excluir_palavras"] = list(c["excluir_palavras"]) + list(cfg.get("excluir_palavras", []))
     tarefas = [(g, t, o) for g, t in c["buscas"].items() for o in (2, 1)]
-    n = min(len(tarefas), int(c.get("buscas_por_coleta", 6)))
+    extras = [(g, t, 1) for g, termos in c["buscas_extras"].items() for t in termos]
+    n_extras = min(len(extras), int(c["extras_por_coleta"]))
+    n = min(len(tarefas), max(1, int(c.get("buscas_por_coleta", 6)) - n_extras))
     arq_rodizio = os.path.join(pasta, "shopee_rodizio.json") if pasta else None
     try:
-        inicio = json.load(open(arq_rodizio))["proxima"] % len(tarefas) if arq_rodizio else 0
+        rodizio = json.load(open(arq_rodizio)) if arq_rodizio else {}
+        inicio = rodizio.get("proxima", 0) % len(tarefas)
+        inicio_extra = rodizio.get("proxima_extra", 0) % max(1, len(extras))
     except Exception:  # noqa
-        inicio = 0
+        inicio = inicio_extra = 0
+    # as buscas extras primeiro: se o tempo acabar, as principais voltam logo na próxima coleta
+    lista = ([extras[(inicio_extra + k) % len(extras)] for k in range(n_extras)]
+             + [tarefas[(inicio + k) % len(tarefas)] for k in range(n)])
     limite = time.time() + float(c.get("tempo_max_seg", 180))
     vistos, brutos, ok, feitas = {}, 0, 0, 0
-    for k in range(n):
+    for grupo, termo, ordem in lista:
         if time.time() > limite:
             break
-        grupo, termo, ordem = tarefas[(inicio + k) % len(tarefas)]
         feitas += 1
         nodes, erro = None, None
         for tentativa in range(3):
@@ -169,7 +177,8 @@ def coletar(cfg, pasta=None):
         time.sleep(3)
     if arq_rodizio:
         with open(arq_rodizio, "w") as f:
-            json.dump({"proxima": (inicio + feitas) % len(tarefas)}, f)
+            json.dump({"proxima": (inicio + max(0, feitas - n_extras)) % len(tarefas),
+                       "proxima_extra": (inicio_extra + min(feitas, n_extras)) % max(1, len(extras))}, f)
     for it in vistos.values():
         for k in [k for k in it if k.startswith("_")]:
             del it[k]
