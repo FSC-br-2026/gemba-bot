@@ -9,7 +9,7 @@ mercadolivre.py). Amazon: ofertas manuais (manual.py).
 import json, os, re, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timezone, timedelta
 
-import selecao
+import headsets, selecao
 
 BRT = timezone(timedelta(hours=-3))
 PASTA = sys.argv[1] if len(sys.argv) > 1 else __file__.rsplit("/", 1)[0]
@@ -265,12 +265,14 @@ def atualizar_historico(hist, item):
     return item
 
 
-SELOS = {"Jogos": "[Mídia Física]", "Consoles": "[Console]", "Controles": "[Controle]", "Gift": "[Gift Card]"}
+SELOS = {"Jogos": "[Mídia Física]", "Consoles": "[Console]", "Controles": "[Controle]", "Gift": "[Gift Card]", "Headsets": "[Headset]"}
 
 
 def selo_formato(it):
     """Pelo nome do produto (a categoria da KaBuM às vezes vem errada), com o grupo da busca como reserva."""
     n = it["nome"].lower()
+    if it["grupo"] == headsets.GRUPO:
+        return "[Headset]"
     if "gift card" in n or "cartão presente" in n or "gift" in it["categoria"].lower():
         return "[Gift Card]"
     if n.startswith("controle") or "joy-con" in n or "dualsense" in n and not n.startswith("console"):
@@ -544,11 +546,12 @@ def escolher_repeticao(boas, reserva, cfg):
     if not c["repetir_parado_min"] or ler_json("fila.json", []):
         return []
     agora = datetime.now(BRT)
-    ultimo = ler_json("estado.json", {}).get("ultimo_envio")
-    if ultimo and agora - datetime.fromisoformat(ultimo) < timedelta(minutes=c["repetir_parado_min"]):
+    # headset tem lugar próprio no canal: não atrasa a vez dos jogos
+    enviados = {k: v for k, v in ler_json("enviados.json", {}).items() if not headsets.eh_headset(k)}
+    ultimo = max((datetime.fromisoformat(v["quando"]) for v in enviados.values()), default=None)
+    if ultimo and agora - ultimo < timedelta(minutes=c["repetir_parado_min"]):
         return []
     limite = timedelta(hours=c["repetir_apos_horas"])
-    enviados = ler_json("enviados.json", {})
     # a mesma oferta em outra cor ou loja também conta como postada há pouco
     recentes = {selecao.familia(k) for k, v in enviados.items() if agora - datetime.fromisoformat(v["quando"]) < limite}
     ultima = max(enviados, key=lambda k: datetime.fromisoformat(enviados[k]["quando"]), default="")
@@ -588,6 +591,13 @@ def main():
             if it["grupo"] and valido(it, cfg):
                 vistos.setdefault(it["id"], it)
         time.sleep(2)
+    if headsets.config(cfg)["ativo"]:
+        for p in kabum_busca(headsets.config(cfg)["departamento"], departamento=True):
+            it = kabum_normalizar(p, agora)
+            if headsets.valido(it):
+                it["grupo"], it["bullets"] = headsets.GRUPO, [headsets.compatibilidade(it["nome"]), "Vendido e entregue pelo KaBuM!"]
+                it["nome"] = headsets.nome_do_post(it["nome"])
+                vistos.setdefault(it["id"], it)
     # páginas dos cupons liberados pela Awin: só entram os produtos com o selo de um desses cupons
     try:
         import awin
@@ -622,6 +632,11 @@ def main():
     except Exception as e:  # noqa
         print(f"[cupom] falhou: {e}", file=sys.stderr)
 
+    fones = [it for it in itens if it["grupo"] == headsets.GRUPO]
+    itens = [it for it in itens if it["grupo"] != headsets.GRUPO]
+    for it in fones:
+        it["nota"] = headsets.avaliar(it, hist[it["id"]]["precos"], HOJE, cfg)
+    fones = [it for it in fones if it["nota"] is not None]
     for it in itens:
         it["situacao"] = situacao_historico(it)
         it["nota"] = selecao.avaliar(it, hist[it["id"]]["precos"], HOJE, cfg)
@@ -649,6 +664,11 @@ def main():
     boas = novas or escolher_repeticao(boas, reserva, cfg)
     if boas and not n_novas:
         print(f"[repetição] canal parado e sem oferta nova: posta {boas[0]['nome']}")
+    if not boas:
+        boas = headsets.escolher(fones, ler_json("enviados.json", {}), ler_json("fila.json", []), datetime.now(BRT), cfg,
+                                 lambda it: chave_post(montar_post(it, cfg, "")))
+        if boas:
+            print(f"[headset] posta {boas[0]['nome']}")
     # no máximo max_por_grupo por categoria, para variar
     # (cada loja tem as suas vagas, para a Shopee não tomar o lugar da KaBuM e vice-versa)
     # e o teto de ofertas por coleta também é por loja (a KaBuM sozinha enchia as 40 vagas)
@@ -668,7 +688,7 @@ def main():
     with open(f"{PASTA}/mensagem_{HOJE}.txt", "w", encoding="utf-8") as f:
         f.write(msg)
     n_min = sum(1 for it in itens if it["situacao"] == "minimo")
-    print(f"{len(itens)} produtos monitorados, {n_boas} valem a pena ({n_novas} ainda não postadas), {len(reserva)} de reserva ({n_mercado} mais baratas que nos outros vendedores), {n_min} no menor preço histórico, "
+    print(f"{len(itens)} produtos monitorados, {n_boas} valem a pena ({n_novas} ainda não postadas), {len(reserva)} de reserva ({n_mercado} mais baratas que nos outros vendedores), {len(fones)} headsets em oferta, {n_min} no menor preço histórico, "
           f"{len(final)} na mensagem. Artes e legendas em: {pasta_posts}")
     print(msg)
 
