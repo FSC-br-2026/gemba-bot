@@ -16,6 +16,7 @@ dados.json:
   "historico": "menor",          # "menor", "perto", "baixou" ou vazio
   "cupom": "TIOLOGAN",           # opcional: faixa de cupom na base do cartão
   "cupom_valor": "45% OFF",      # opcional: valor do cupom, na mesma faixa
+  "cupom_texto": "RESGATE NO LINK",  # opcional: no lugar do código, para cupom sem código
   "recorte": [0.23, 0, 1, 1]      # opcional: corta a foto (frações)
 }
 """
@@ -121,7 +122,8 @@ def gerar(d, saida):
     if d.get("recorte"):  # [esq, topo, dir, baixo] em fração da foto
         e, t, r, b = d["recorte"]
         foto = foto.crop((int(e * foto.width), int(t * foto.height), int(r * foto.width), int(b * foto.height)))
-    faixa_cupom = 116 if d.get("cupom") else 0  # a faixa do cupom ocupa a base do cartão
+    texto_cupom = d.get("cupom") or d.get("cupom_texto")
+    faixa_cupom = 116 if texto_cupom else 0  # a faixa do cupom ocupa a base do cartão
     lado = min(iw - 80, ih - 40 - faixa_cupom)
     foto.thumbnail((lado, lado), Image.LANCZOS)
     if foto.width < lado and foto.height < lado:
@@ -154,7 +156,7 @@ def gerar(d, saida):
         dr.text(((x0 + x1) / 2, y0 + 26), txt, font=f_h, fill=FUNDO if hist == "menor" else BRANCO, anchor="mm")
 
     # Cupom: faixa em toda a base do cartão, estilo tíquete ("CUPOM 45% OFF | TIOLOGAN")
-    if d.get("cupom"):
+    if texto_cupom:
         x0, x1, y1 = cx0 + 24, cx1 - 24, cy1 - 24
         y0 = y1 - 100
         dr.rounded_rectangle((x0, y0, x1, y1), 18, fill=LARANJA)
@@ -174,7 +176,7 @@ def gerar(d, saida):
             dr.ellipse((xs - 13, r - 13, xs + 13, r + 13), fill=BRANCO)
         for yy in range(int(y0) + 20, int(y1) - 18, 14):  # picote
             dr.line((xs, yy, xs, yy + 7), fill=FUNDO, width=3)
-        codigo, tam = d["cupom"].upper(), 64
+        codigo, tam = texto_cupom.upper(), 64
         while tam > 24 and dr.textlength(codigo, font=fonte("Inter-Black.otf", tam)) > x1 - xs - 50:
             tam -= 2
         dr.text(((xs + x1) / 2, meio), codigo, font=fonte("Inter-Black.otf", tam), fill=FUNDO, anchor="mm")

@@ -95,6 +95,7 @@ def enfileirar(cfg):
             # a coleta (ofertas.py + selecao.py) só gera post do que vale a pena e ainda não foi postado
             dados = ler_dados(txt[:-4] + ".json")
             item["nota"], item["cupom"] = dados.get("nota"), dados.get("cupom", "")
+            item["preco"] = dados.get("preco_loja") or p
             if item["nota"] is None:
                 continue
         if manual:  # oferta mandada pelo Clayton fura a fila (depois das outras manuais)
