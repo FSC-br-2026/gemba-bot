@@ -355,11 +355,14 @@ def texto_do_cupom(cup):
 
 def montar_post(it, cfg, hora):
     sit = situacao_historico(it)
-    de, por = it["de"], it["preco"]
-    pct = round(100 * (1 - por / de)) if de > por * 1.01 else 0
+    cl = it.get("cupom_loja")  # cupom público da Shopee: o preço em destaque já é o final, com ele
+    de, por = it["de"], cl["preco"] if cl else it["preco"]
+    pct = round(100 * (1 - por / de)) if it["de"] > it["preco"] * 1.01 else 0
     pix = " no Pix" if it.get("parcelas") and it.get("pix", True) else ""
     cup = it.get("cupom") or {}
     if cup.get("preco_sem_cupom"):
+        pix += " com cupom"
+    if cl:
         pix += " com cupom"
     linha_preco = f"De ~{brl(de)}~ por *{brl(por)}*{pix} ({pct}% OFF)" if pct else f"Por *{brl(por)}*{pix}"
     b = bullets(it)
@@ -376,9 +379,9 @@ def montar_post(it, cfg, hora):
         emoji = "💳" if "Gift" in selo_formato(it) else "🎮"
         L += [f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']} {emoji}"]
     L += ["", linha_preco]
-    cl = it.get("cupom_loja")
     if cl:  # não dá para confirmar pela API se o cupom ainda tem unidades: por isso o "se"
-        L.append(f"🎟️ Com o cupom de {brl(cl['reais'])} OFF sai por *{brl(cl['preco'])}*, se ele ainda estiver disponível (compras a partir de {brl(cl['minimo'])})")
+        L.append(f"🎟️ Cupom de *{brl(cl['reais'])} OFF* em compras a partir de {brl(cl['minimo'])}, se ele ainda estiver disponível")
+        L.append(f"Sem cupom: {brl(it['preco'])}")
     if it.get("link_cupons"):
         L.append(f"👉 {'Resgate o cupom antes de comprar' if cl else 'Cupons do dia da Shopee'}: {it['link_cupons']}")
     if cup:
@@ -388,7 +391,7 @@ def montar_post(it, cfg, hora):
     elif it.get("parcelas"):
         L.append(f"ou {it['parcelas']} sem juros")
     if sit == "minimo":
-        if por < it["hist_min_anterior"]:
+        if it["preco"] < it["hist_min_anterior"]:
             L.append(f"📉 O menor preço até hoje era {brl(it['hist_min_anterior'])} em {mes_ano(it['hist_min_data_anterior'])}.")
         else:
             L.append(f"📉 Empata com o menor preço já registrado ({mes_ano(it['hist_min_data_anterior'])}).")
@@ -484,6 +487,7 @@ def gerar_posts(final, cfg):
             "condicao": "à vista no Pix" if it.get("parcelas") else "",
             "parcelas": f"ou {it['parcelas']} sem juros" if it.get("parcelas") else "",
             "loja": it["loja"], "historico": {"minimo": "menor", "perto": "perto", "baixou": "baixou"}.get(sit, ""),
+            "preco_loja": por,  # sem o cupom da Shopee: é com ele que o bot sabe se o produto baixou de novo
             "nota": it["nota"],  # o bot.py publica as maiores notas primeiro
         }
         if cup:
@@ -493,8 +497,11 @@ def gerar_posts(final, cfg):
             dados["condicao"] = ("no Pix " if it.get("parcelas") else "") + "com cupom"
             dados["parcelas"] = "sem cupom " + brl(cup["preco_sem_cupom"])
         cl = it.get("cupom_loja")
-        if cl:
-            dados["parcelas"] = f"ou {brl(cl['preco'])} com cupom de {brl(cl['reais'])}, se disponível"
+        if cl:  # o preço grande é o final, com o cupom; a faixa laranja e a linha de baixo dizem que depende dele
+            dados["preco_por"] = brl(cl["preco"])
+            dados["desconto"] = f"{round(100 * (1 - cl['preco'] / de))}%" if pct else ""
+            dados["cupom_valor"], dados["cupom_texto"] = f"{brl(cl['reais'])} OFF", "RESGATE NO LINK"
+            dados["condicao"], dados["parcelas"] = "com cupom, se disponível", "sem cupom " + brl(it["preco"])
         with open(nome + ".json", "w", encoding="utf-8") as f:
             json.dump(dados, f, ensure_ascii=False)
         with open(nome + ".txt", "w", encoding="utf-8") as f:
@@ -557,10 +564,16 @@ def juntar_candidatas(reserva, lidos, cfg):
     """Reserva desta coleta mais a das últimas coletas (o rodízio não lê todos os produtos toda vez).
 
     Um produto lido agora vale só pelo que mostrou agora: se subiu de preço ou acabou, sai da lista.
+    Também sai o da Shopee guardado com um cupom que mudou ou acabou: volta quando for lido de novo.
     """
     agora = int(time.time())
     guardadas = [it for it in ler_json("candidatas.json", [])
                  if it["id"] not in lidos and agora - it["visto"] <= selecao.config(cfg)["candidatas_min"] * 60]
+    if any(it["loja"] == "Shopee" for it in guardadas):
+        import shopee
+        cupons = shopee.cupons_do_dia(cfg)
+        guardadas = [it for it in guardadas if it["loja"] != "Shopee"
+                     or it.get("cupom_loja") == shopee.melhor_cupom(it, cupons)]
     todas = [dict(it, visto=agora) for it in reserva] + guardadas
     todas.sort(key=lambda it: (bool(it.get("cupom")), it["nota"]), reverse=True)
     salvar_json("candidatas.json", todas)
