@@ -27,7 +27,7 @@ As que têm cupom saem primeiro e, em cada grupo, as de maior desconto real. Ofe
 - Se o token vencer, o bot avisa no Telegram do Clayton (TELEGRAM_ADMIN_ID), 1 vez por dia, e segue sem cupom da KaBuM.
 
 ## Cupons da Shopee
-A API da Shopee não informa cupons. O bot usa os cupons públicos listados em `shopee.cupons` (config/ofertas.json): conta o cupom na comparação com os outros vendedores e mostra na legenda o preço com ele, o valor mínimo e o link de afiliado da página oficial de resgate. O preço em destaque é sempre o sem cupom, que é o confirmado pela API.
+A API da Shopee não informa cupons. O bot usa os cupons públicos da página oficial de resgate, anotados na branch `cupons` (cupons_shopee.json), que a verificação das 9h17 e 18h17 atualiza sem precisar de merge. Se essa lista não abrir, vale `shopee.cupons` (config/ofertas.json). Todo cupom tem data final, então um cupom vencido some sozinho, e o de loja oficial só entra em produto de loja oficial. O bot conta o cupom na comparação com os outros vendedores e mostra na legenda o preço com ele, o valor mínimo e o link de afiliado da página oficial de resgate. O preço em destaque é sempre o sem cupom, que é o confirmado pela API.
 
 ## Mercado Livre
 O site do Mercado Livre bloqueia robôs, então o bot usa a API oficial: lista os mais vendidos de Games (só PlayStation e Nintendo) e pega o preço do catálogo.
