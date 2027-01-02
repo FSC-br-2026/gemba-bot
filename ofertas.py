@@ -547,9 +547,10 @@ def cupons_shopee(itens, cfg):
             salvar_json("link_cupons_shopee.json", guardado)
     if not guardado.get("link"):
         return  # sem onde resgatar, o cupom não é anunciado
+    cupons = shopee.cupons_do_dia(cfg)
     for it in da_shopee:
         it["link_cupons"] = guardado["link"]
-        it["cupom_loja"] = shopee.melhor_cupom(it["preco"], cfg)
+        it["cupom_loja"] = shopee.melhor_cupom(it, cupons)
 
 
 def juntar_candidatas(reserva, lidos, cfg):

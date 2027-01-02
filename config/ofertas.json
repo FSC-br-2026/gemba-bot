@@ -52,7 +52,8 @@
     "historico_min_dias": "dias de acompanhamento de um produto antes de usar o selo MENOR PREÇO HISTÓRICO (antes disso, só BAIXOU DE PREÇO quando o preço cai)",
     "selecao": "o que vale postar: desconto_real_pct = % mínimo abaixo do preço normal (mediana dos últimos 30 dias do histórico) por tipo; sem_historico_pct = % mínimo do desconto da loja para produto novo no histórico; já postada só volta se cair mais queda_para_repetir_pct, ou se subiu e caiu de novo depois de dias_para_repetir; sem oferta nova e com o canal parado há repetir_parado_min minutos (0 = desliga), volta a melhor oferta ainda válida postada há mais de repetir_apos_horas",
     "cupons": "so_autorizados: true = só divulga cupom da KaBuM que está na lista da Awin e na validade (precisa do segredo AWIN_TOKEN; sem ele, nenhum cupom é usado); os outros produtos são avaliados pelo preço sem cupom",
-    "shopee.cupons": "cupons públicos da página oficial de cupons da Shopee; a API não informa se ainda há unidades, por isso a legenda diz 'se ele ainda estiver disponível' (lista vazia = não mostra)",
+    "shopee.cupons": "cupons públicos da página oficial de cupons da Shopee (oficial: true = só loja oficial; ate = último dia, obrigatório); a API não informa se ainda há unidades, por isso a legenda diz 'se ele ainda estiver disponível'",
+    "shopee.cupons_url": "lista atualizada 2x por dia na branch cupons; se abrir, vale no lugar de shopee.cupons",
     "shopee.lojas_inteiras": "lojas oficiais (Shopee Mall) lidas por completo, algumas páginas por coleta; id = shopId da API",
     "shopee": "buscas na API de afiliados da Shopee; lojas: 1 = Shopee Mall (oficial), 2 = Indicada, 4 = Indicada+ (use [1] para só lojas oficiais); credenciais nos segredos SHOPEE_APP_ID e SHOPEE_SECRET",
     "mercadolivre": "mais vendidos de Games pela API oficial; matt_word e matt_tool: gere um link no painel de afiliados do Mercado Livre, abra e copie esses valores da URL final (vazios = ML só entra no histórico, sem postar); credenciais nos segredos ML_CLIENT_ID e ML_CLIENT_SECRET"
@@ -113,8 +114,9 @@
     ],
     "paginas_loja_por_coleta": 3,
     "cupons": [
-      {"reais": 30, "minimo": 299}
+      {"reais": 35, "minimo": 259, "oficial": true, "ate": "2027-01-31"}
     ],
+    "cupons_url": "https://raw.githubusercontent.com/FSC-br-2026/gemba-bot/cupons/cupons_shopee.json",
     "nota_minima": 4.6,
     "vendas_minimas": 5,
     "max_por_grupo": 8,

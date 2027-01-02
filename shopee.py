@@ -7,6 +7,7 @@ Buscas e filtros em config/ofertas.json, chave "shopee".
 Teste rápido:  SHOPEE_APP_ID=... SHOPEE_SECRET=... python3 -I shopee.py [pasta_config] ["termo"]
 """
 import hashlib, json, os, re, sys, time, urllib.request
+from datetime import date, datetime, timedelta, timezone
 
 URL = "https://open-api.affiliate.shopee.com.br/graphql"
 
@@ -28,7 +29,10 @@ PADRAO = {
     "extras_por_coleta": 2,
     "lojas_inteiras": [],        # [{"id": 123, "nome": "..."}]: lojas oficiais lidas por completo
     "paginas_loja_por_coleta": 3,
-    "cupons": [],                # cupons públicos de resgate: [{"reais": 30, "minimo": 299}]
+    # cupons públicos de resgate: [{"reais": 35, "minimo": 259, "oficial": true, "ate": "2027-01-31"}]
+    # oficial = só vale em loja oficial (Shopee Mall); ate = último dia de validade, obrigatório
+    "cupons": [],
+    "cupons_url": "",            # lista mais nova, lida a cada coleta; se não abrir, vale a de cima
     "pagina_cupons": "https://shopee.com.br/m/cupom-de-desconto",  # página oficial (citada no blog da Shopee)
     # cada grupo só aceita anúncio cujo nome tenha uma destas palavras
     "exigir": {
@@ -118,11 +122,35 @@ def link_dos_cupons(cfg):
     return ""
 
 
-def melhor_cupom(preco, cfg):
-    """{"reais", "minimo", "preco"} do cupom público que mais baixa esse preço, ou None."""
-    servem = [c for c in _cfg(cfg)["cupons"] if preco >= c["minimo"]]
+def cupom_valido(c, hoje):
+    """Cupom com valor e mínimo coerentes e ainda na validade (sem data, não vale: evita anunciar cupom vencido)."""
+    try:
+        return 0 < float(c["reais"]) <= float(c["minimo"]) / 2 and date.fromisoformat(c["ate"]) >= hoje
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def cupons_do_dia(cfg):
+    """Cupons públicos que valem hoje: os de "cupons_url" ou, se ela não abrir, os da configuração."""
+    c = _cfg(cfg)
+    lista = c["cupons"]
+    if c["cupons_url"]:
+        try:
+            nova = json.loads(urllib.request.urlopen(c["cupons_url"], timeout=20).read().decode())
+            if not isinstance(nova, list):
+                raise ValueError("a lista de cupons não é uma lista")
+            lista = nova
+        except Exception as e:  # noqa
+            print(f"[shopee] lista de cupons não abriu, uso a da configuração: {e}", file=sys.stderr)
+    hoje = datetime.now(timezone(timedelta(hours=-3))).date()
+    return [x for x in lista if cupom_valido(x, hoje)]
+
+
+def melhor_cupom(it, cupons):
+    """{"reais", "minimo", "preco"} do cupom que mais baixa o preço deste produto, ou None."""
+    servem = [c for c in cupons if it["preco"] >= c["minimo"] and (it.get("oficial") or not c.get("oficial"))]
     c = max(servem, key=lambda c: c["reais"], default=None)
-    return dict(c, preco=round(preco - c["reais"], 2)) if c else None
+    return dict(c, preco=round(it["preco"] - c["reais"], 2)) if c else None
 
 
 def normalizar(p, grupo):
@@ -148,6 +176,7 @@ def normalizar(p, grupo):
         "imagem": p.get("imageUrl", ""),
         "oferta_ate": None,
         "disponivel": True,
+        "oficial": oficial,
         "vendedor": p.get("shopName", ""),
         "parcelas": "",
         "bullets": b,
