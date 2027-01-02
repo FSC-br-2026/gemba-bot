@@ -68,6 +68,7 @@
     "repetir_apos_horas": 168,
     "reserva_desconto_pct": 20,
     "mercado_pct": 15,
+    "mercado_controles_pct": 10,
     "mercado_max_vezes": 1.5,
     "candidatas_min": 180,
     "excluir_palavras": ["carregador", "charging", "dock", "câmera", "camera"]
