@@ -26,10 +26,14 @@ PADRAO = {
     },
     "buscas_extras": {},         # grupo: [termos], poucas por coleta, para achar mais jogos
     "extras_por_coleta": 2,
+    "lojas_inteiras": [],        # [{"id": 123, "nome": "..."}]: lojas oficiais lidas por completo
+    "paginas_loja_por_coleta": 3,
+    "cupons": [],                # cupons públicos de resgate: [{"reais": 30, "minimo": 299}]
+    "pagina_cupons": "https://shopee.com.br/m/cupom-de-desconto",  # página oficial (citada no blog da Shopee)
     # cada grupo só aceita anúncio cujo nome tenha uma destas palavras
     "exigir": {
         "PS5": ["ps5", "playstation 5"], "PS4": ["ps4", "playstation 4"],
-        "Nintendo": ["switch", "nintendo"], "PlayStation": ["ps5", "playstation", "dualsense"],
+        "Nintendo": ["switch", "nintendo"], "Xbox": ["xbox"], "PlayStation": ["ps5", "playstation", "dualsense"],
     },
     "excluir_palavras": ["midia digital", "mídia digital", "jogo digital", "versao digital", "versão digital", "codigo", "código", "key", "conta", "aluguel", "primaria", "primária",
                          "secundaria", "secundária", "psn", "envio imediato via", "download", "pendrive",
@@ -73,6 +77,54 @@ def buscar(termo, ordem=2, limite=50):
     return chamar(q, {"k": termo, "s": ordem, "l": limite})["productOfferV2"]["nodes"] or []
 
 
+def buscar_loja(loja, pagina):
+    """(produtos, tem_mais) de uma página da loja, dos mais vendidos para os menos."""
+    # números direto na consulta: como variável, a API recusa o id ("wrong type")
+    q = (f"{{productOfferV2(shopId:{int(loja)},sortType:2,page:{int(pagina)},limit:50)"
+         "{nodes{" + " ".join(CAMPOS.split()) + "} pageInfo{hasNextPage}}}")
+    r = chamar(q)["productOfferV2"]
+    return r["nodes"] or [], bool((r.get("pageInfo") or {}).get("hasNextPage"))
+
+
+def grupo_pelo_nome(nome):
+    """Grupo do produto quando ele vem da loja inteira, sem termo de busca. None = fora do foco."""
+    n = nome.lower()
+    ps5, ps4 = re.search(r"ps ?5|playstation ?5", n), re.search(r"ps ?4|playstation ?4", n)
+    nintendo = "switch" in n
+    if "xbox" in n:
+        if ps5 or ps4 or nintendo:
+            return None  # acessório genérico para vários aparelhos
+        return ("Consoles Xbox" if re.match(r"(console|xbox series)\b", n) else "Controles Xbox" if "controle" in n
+                else "Jogos Xbox" if re.search(r"m[ií]dia f[ií]sica|\bjogo\b", n) else None)
+    if re.match(r"(console|bundle|playstation 5 slim|nintendo switch)\b", n):
+        return "Consoles Nintendo" if nintendo else "Consoles PlayStation" if ps5 else None
+    if re.search(r"\b(controle|dualsense|dualshock|joy-?con)\b", n):
+        return "Controles Nintendo" if nintendo else "Controles PlayStation" if ps5 or ps4 or "dualsense" in n else None
+    if not re.search(r"m[ií]dia f[ií]sica|\bjogo\b", n):
+        return None
+    return "Jogos Nintendo Switch" if nintendo else "Jogos PS5" if ps5 else "Jogos PS4" if ps4 else None
+
+
+def link_dos_cupons(cfg):
+    """Link de afiliado da página oficial de cupons da Shopee, ou "" se a API falhar."""
+    for _ in range(3):
+        try:
+            r = chamar("mutation($u:String!){generateShortLink(input:{originUrl:$u}){shortLink}}", {"u": _cfg(cfg)["pagina_cupons"]})
+            return r["generateShortLink"]["shortLink"] or ""
+        except Exception as e:  # noqa
+            erro = e
+            time.sleep(3)
+    print(f"[shopee] link dos cupons falhou: {erro}", file=sys.stderr)
+    return ""
+
+
+def melhor_cupom(preco, cfg):
+    """{"reais", "minimo", "preco"} do cupom público que mais baixa esse preço, ou None."""
+    servem = [c for c in _cfg(cfg)["cupons"] if preco >= c["minimo"]]
+    c = max(servem, key=lambda c: c["reais"], default=None)
+    return dict(c, preco=round(preco - c["reais"], 2)) if c else None
+
+
 def normalizar(p, grupo):
     preco = float(p.get("priceMin") or 0)
     pct = float(p.get("priceDiscountRate") or 0)
@@ -104,7 +156,7 @@ def normalizar(p, grupo):
     }
 
 
-def valido(it, c):
+def valido(it, c, loja_conhecida=False):
     nome = it["nome"].lower()
     if it["preco"] <= 0 or not it["link_afiliado"]:
         return False
@@ -112,9 +164,14 @@ def valido(it, c):
         return False
     if any(re.search(r"\b" + re.escape(w) + r"\b", nome) for w in c["excluir_palavras"]):
         return False
+    if "xbox" in nome and "Xbox" not in it["grupo"]:  # genérico "para PS4/Xbox/PC"
+        return False
     if not set(it["_tipos"]) & set(c["lojas"]):
         return False
-    if it["_nota"] < c["nota_minima"] or it["_vendas"] < c["vendas_minimas"]:
+    if loja_conhecida:  # a loja já é de confiança: produto com poucas vendas ainda não tem nota
+        if it["_vendas"] >= c["vendas_minimas"] and it["_nota"] < c["nota_minima"]:
+            return False
+    elif it["_nota"] < c["nota_minima"] or it["_vendas"] < c["vendas_minimas"]:
         return False
     for chave, palavras in c["exigir"].items():
         if chave.lower() in it["grupo"].lower() and not any(p in nome for p in palavras):
@@ -139,8 +196,10 @@ def coletar(cfg, pasta=None):
     extras = [(g, t, 1) for g, termos in c["buscas_extras"].items() for t in termos]
     n_extras = min(len(extras), int(c["extras_por_coleta"]))
     n = min(len(tarefas), max(1, int(c.get("buscas_por_coleta", 6)) - n_extras))
+    lojas = c["lojas_inteiras"]
     arq_rodizio = os.path.join(pasta, "shopee_rodizio.json") if pasta else None
     try:
+        rodizio = {}
         rodizio = json.load(open(arq_rodizio)) if arq_rodizio else {}
         inicio = rodizio.get("proxima", 0) % len(tarefas)
         inicio_extra = rodizio.get("proxima_extra", 0) % max(1, len(extras))
@@ -175,9 +234,39 @@ def coletar(cfg, pasta=None):
                 if it["id"] not in vistos and valido(it, c):
                     vistos[it["id"]] = it
         time.sleep(3)
+    # lojas oficiais inteiras: a busca por palavra só mostra uma parte do que elas vendem
+    paginas = rodizio.get("lojas", {})
+    for loja in lojas:
+        pagina, lidos, aprovados = paginas.get(str(loja["id"]), 1), 0, 0
+        for _ in range(int(c["paginas_loja_por_coleta"])):
+            nodes = None
+            for tentativa in range(3):
+                try:
+                    nodes, tem_mais = buscar_loja(loja["id"], pagina)
+                    break
+                except Exception as e:  # noqa
+                    erro = e
+                    time.sleep(4)
+            if nodes is None:
+                print(f"[shopee] falha na loja {loja['nome']} p{pagina}: {erro}", file=sys.stderr)
+                break  # tenta a mesma página na próxima coleta
+            lidos += len(nodes)
+            for p in nodes:
+                grupo = grupo_pelo_nome(p.get("productName", ""))
+                it = normalizar(p, grupo or "")
+                if grupo and valido(it, c, loja_conhecida=True):
+                    aprovados += it["id"] not in vistos
+                    vistos.setdefault(it["id"], it)
+            pagina = pagina + 1 if tem_mais else 1
+            if pagina == 1:
+                break
+            time.sleep(1)
+        paginas[str(loja["id"])] = pagina
+        print(f"[shopee] loja {loja['nome']}: {lidos} anúncios, {aprovados} novos aprovados, próxima página {pagina}.", file=sys.stderr)
     if arq_rodizio:
         with open(arq_rodizio, "w") as f:
             json.dump({"proxima": (inicio + max(0, feitas - n_extras)) % len(tarefas),
+                       "lojas": paginas,
                        "proxima_extra": (inicio_extra + min(feitas, n_extras)) % max(1, len(extras))}, f)
     for it in vistos.values():
         for k in [k for k in it if k.startswith("_")]:
