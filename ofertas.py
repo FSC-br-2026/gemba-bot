@@ -557,10 +557,16 @@ def juntar_candidatas(reserva, lidos, cfg):
     """Reserva desta coleta mais a das últimas coletas (o rodízio não lê todos os produtos toda vez).
 
     Um produto lido agora vale só pelo que mostrou agora: se subiu de preço ou acabou, sai da lista.
+    Também sai o da Shopee guardado com um cupom que mudou ou acabou: volta quando for lido de novo.
     """
     agora = int(time.time())
     guardadas = [it for it in ler_json("candidatas.json", [])
                  if it["id"] not in lidos and agora - it["visto"] <= selecao.config(cfg)["candidatas_min"] * 60]
+    if any(it["loja"] == "Shopee" for it in guardadas):
+        import shopee
+        cupons = shopee.cupons_do_dia(cfg)
+        guardadas = [it for it in guardadas if it["loja"] != "Shopee"
+                     or it.get("cupom_loja") == shopee.melhor_cupom(it, cupons)]
     todas = [dict(it, visto=agora) for it in reserva] + guardadas
     todas.sort(key=lambda it: (bool(it.get("cupom")), it["nota"]), reverse=True)
     salvar_json("candidatas.json", todas)
