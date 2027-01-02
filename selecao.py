@@ -88,18 +88,35 @@ def avaliar_reserva(it, precos, hoje, cfg):
 # ---------------- Comparação entre vendedores ----------------
 _GENERICAS = set("""jogo jogos game games para de do da dos das e em com o a no na the of midia fisica novo lacrado original
 sony nintendo playstation switch ps4 ps5 standard standart edition edicao padrao br eur pt portugues dublado legendado
-legendas lancamento envio imediato pronta entrega versao nacional""".split())
+legendas uae us usa eua lancamento envio imediato pronta entrega versao nacional
+xbox one series x s""".split())
+# cores de fábrica do controle oficial do Xbox (nem todo anúncio escreve "Microsoft")
+_XBOX_OFICIAL = re.compile(r"microsoft|velocity green|carbon black|robot white|shock blue|pulse red|electric volt|"
+                           r"deep pink|astral purple|sky cipher|ghost cipher|heart breaker|ice breaker|storm breaker")
 
 
-def chave_produto(nome):
+def chave_controle(t):
+    """Só os controles oficiais padrão, sem separar por cor: DualSense a R$ 460 não é barato se há outro a R$ 370."""
+    if re.search(r"\b(edge|elite|access|adaptive|usado|com fio|kit|para xbox)\b", t):
+        return None
+    if "dualsense" in t and re.search(r"sony|ps ?5|playstation ?5", t):
+        return ("controle", "dualsense")
+    if "xbox" in t and _XBOX_OFICIAL.search(t):
+        return ("controle", "xbox sem fio")
+    return None
+
+
+def chave_produto(nome, grupo="Jogos"):
     """(plataforma, palavras do título) para reconhecer o mesmo jogo em vendedores diferentes, ou None.
 
     Palavras como Deluxe, Ultimate e Remake ficam na chave: edições diferentes não são comparadas.
     """
     t = unicodedata.normalize("NFKD", nome.replace("’", "'")).encode("ascii", "ignore").decode().lower().replace("'", "")
+    if grupo.startswith("Controles"):
+        return chave_controle(t)
     plataformas = set()
     for p, padrao in (("ps5", r"\bps ?5|playstation ?5"), ("ps4", r"\bps ?4|playstation ?4"),
-                      ("sw2", r"switch ?2"), ("sw", r"switch(?! ?2)")):
+                      ("sw2", r"switch ?2"), ("sw", r"switch(?! ?2)"), ("xbox", r"xbox")):
         if re.search(padrao, t):
             plataformas.add(p)
     if len(plataformas) != 1:
@@ -116,14 +133,14 @@ def _vendedor(nome):
 
 
 def precos_do_mercado(hist, hoje):
-    """{chave do produto: {vendedor: menor preço}} dos jogos vistos hoje ou ontem em qualquer loja."""
+    """{chave do produto: {vendedor: menor preço}} dos jogos e controles vistos hoje ou ontem em qualquer loja."""
     ontem = (datetime.strptime(hoje, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
     mercado = {}
     for h in hist.values():
         preco = h["precos"].get(hoje) or h["precos"].get(ontem)
-        if not preco or not h.get("vendedor") or not (h.get("grupo") or "").startswith("Jogos"):
+        if not preco or not h.get("vendedor") or not (h.get("grupo") or "").startswith(("Jogos", "Controles")):
             continue
-        k = chave_produto(h["nome"])
+        k = chave_produto(h["nome"], h["grupo"])
         if k:
             v = _vendedor(h["vendedor"])
             vendedores = mercado.setdefault(k, {})
@@ -132,20 +149,21 @@ def precos_do_mercado(hist, hoje):
 
 
 def avaliar_mercado(it, precos, mercado, hoje, cfg):
-    """(nota, menor preço dos outros vendedores) do jogo bem mais barato que em qualquer outro vendedor, ou None."""
+    """(nota, menor preço dos outros vendedores) do jogo ou controle bem mais barato que em qualquer outro vendedor, ou None."""
     c = config(cfg)
-    if not c["mercado_pct"] or not it["grupo"].startswith("Jogos") or excluido(it, c):
+    if not c["mercado_pct"] or not it["grupo"].startswith(("Jogos", "Controles")) or excluido(it, c):
         return None
     antes = precos_da_janela(precos, hoje, c)
     if antes and it["preco"] > min(antes) * (1 + c["acima_do_minimo_pct"] / 100):
         return None
-    outros = {v: p for v, p in mercado.get(chave_produto(it["nome"]), {}).items() if v != _vendedor(it.get("vendedor"))}
+    preco = (it.get("cupom_loja") or {}).get("preco") or it["preco"]  # com o cupom público da loja, se houver
+    outros = {v: p for v, p in mercado.get(chave_produto(it["nome"], it["grupo"]), {}).items() if v != _vendedor(it.get("vendedor"))}
     if not outros:
         return None
     menor = min(outros.values())
     if "kabum" not in outros and menor > it["preco"] * c["mercado_max_vezes"]:
         return None
-    nota = round(100 * (1 - it["preco"] / menor), 1)
+    nota = round(100 * (1 - preco / menor), 1)
     return (nota, menor) if nota >= c["mercado_pct"] else None
 
 

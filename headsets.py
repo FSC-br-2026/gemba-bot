@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headsets da KaBuM que funcionam no PlayStation ou no Nintendo Switch (usado por ofertas.py).
+"""Headsets da KaBuM que funcionam no PlayStation, no Xbox ou no Nintendo Switch (usado por ofertas.py).
 
 Têm lugar próprio no canal, com limite por dia: não tomam a vez dos jogos nem enchem o grupo.
 Ajustes em config/ofertas.json, chave "headsets".
@@ -26,16 +26,16 @@ def config(cfg):
 
 
 def compatibilidade(nome):
-    """Texto da compatibilidade com PlayStation/Nintendo escrita no nome do produto, ou None."""
+    """Texto da compatibilidade com PlayStation/Xbox/Nintendo escrita no nome do produto, ou None."""
     n = nome.lower()
-    aparelhos = [a for a, p in (("PlayStation", r"playstation|\bps ?[45]?\b|\bps[45]"), ("Nintendo Switch", r"switch|nintendo"))
+    aparelhos = [a for a, p in (("PlayStation", r"playstation|\bps ?[45]?\b|\bps[45]"), ("Xbox", r"xbox"), ("Nintendo Switch", r"switch|nintendo"))
                  if re.search(p, n)]
     if aparelhos:
-        return "Compatível com " + " e ".join(aparelhos)
+        return "Compatível com " + " e ".join(filter(None, [", ".join(aparelhos[:-1]), aparelhos[-1]]))
     if re.search(r"\bconsoles?\b", n):
         return "Compatível com consoles"
     if re.search(r"\bp3\b", n) or (re.search(r"3[.,]5 ?mm", n) and not re.search(r"\bp2\b", n)):
-        return "Conexão P3 (3,5 mm), a mesma do controle do PS4/PS5 e do Switch"
+        return "Conexão P3 (3,5 mm), a mesma dos controles de PS4, PS5 e Xbox e do Switch"
     return None
 
 

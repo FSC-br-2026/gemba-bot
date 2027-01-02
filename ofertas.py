@@ -101,9 +101,9 @@ def grupo_da_categoria(categoria):
     c = categoria.lower()
     if c.startswith("gift card"):
         return "Gift Cards"
-    marca = "PlayStation" if "games/playstation" in c else "Nintendo" if "games/nintendo" in c else ""
+    marca = "PlayStation" if "games/playstation" in c else "Nintendo" if "games/nintendo" in c else "Xbox" if "games/xbox" in c else ""
     if marca and "/jogos " in c:
-        return "Jogos Nintendo Switch" if marca == "Nintendo" else "Jogos PS4" if "playstation 4" in c else "Jogos PS5"
+        return "Jogos Xbox" if marca == "Xbox" else "Jogos Nintendo Switch" if marca == "Nintendo" else "Jogos PS4" if "playstation 4" in c else "Jogos PS5"
     if marca and "/consoles " in c:
         return f"Consoles {marca}"
     if marca and "/controles " in c:
@@ -234,6 +234,8 @@ def valido(item, cfg):
     if any(w in nome for w in cfg["excluir_palavras"]):
         return False
     if not item["disponivel"] or item["preco"] <= 0:
+        return False
+    if "xbox" in nome and "xbox" not in item["categoria"].lower():  # genérico "para PS4/Xbox/PC"
         return False
     return any(c.lower() in item["categoria"].lower() for c in cfg["categorias_validas"])
 
@@ -374,6 +376,11 @@ def montar_post(it, cfg, hora):
         emoji = "💳" if "Gift" in selo_formato(it) else "🎮"
         L += [f"{selo_formato(it)} *{nome_curto(it['nome'])}* via {it['loja']} {emoji}"]
     L += ["", linha_preco]
+    cl = it.get("cupom_loja")
+    if cl:  # não dá para confirmar pela API se o cupom ainda tem unidades: por isso o "se"
+        L.append(f"🎟️ Com o cupom de {brl(cl['reais'])} OFF sai por *{brl(cl['preco'])}*, se ele ainda estiver disponível (compras a partir de {brl(cl['minimo'])})")
+    if it.get("link_cupons"):
+        L.append(f"👉 {'Resgate o cupom antes de comprar' if cl else 'Cupons do dia da Shopee'}: {it['link_cupons']}")
     if cup:
         L.append(f"👉 Toque para copiar o cupom: `{cup['codigo']}`")
     if cup.get("preco_sem_cupom"):
@@ -391,7 +398,8 @@ def montar_post(it, cfg, hora):
         d_ult, v_ult = it["hist_ultimo_diferente"]
         L.append(f"📉 Estava {brl(v_ult)} em {dia_mes(d_ult)}.")
     if it.get("preco_outros"):
-        L.append(f"💰 No vendedor mais barato depois deste: {brl(it['preco_outros'])}.")
+        modelo = " (mesmo modelo, qualquer cor)" if it["grupo"].startswith("Controles") else ""
+        L.append(f"💰 No outro vendedor mais barato que achamos{modelo}: {brl(it['preco_outros'])}.")
     L += [f"- {x}" for x in b]
     if cup:  # texto exigido pelas regras do programa de afiliados da KaBuM (Awin)
         L.append("_Sujeito a disponibilidade do lote de cupons_")
@@ -484,6 +492,9 @@ def gerar_posts(final, cfg):
         if cup.get("preco_sem_cupom"):
             dados["condicao"] = ("no Pix " if it.get("parcelas") else "") + "com cupom"
             dados["parcelas"] = "sem cupom " + brl(cup["preco_sem_cupom"])
+        cl = it.get("cupom_loja")
+        if cl:
+            dados["parcelas"] = f"ou {brl(cl['preco'])} com cupom de {brl(cl['reais'])}, se disponível"
         with open(nome + ".json", "w", encoding="utf-8") as f:
             json.dump(dados, f, ensure_ascii=False)
         with open(nome + ".txt", "w", encoding="utf-8") as f:
@@ -520,6 +531,25 @@ def tirar_repetidas(boas, hist, cfg):
         familias[f] = it["preco"]
         novas.append(it)
     return novas
+
+
+def cupons_shopee(itens, cfg):
+    """Põe nos produtos da Shopee o cupom público que serve para o preço e o link da página de resgate."""
+    da_shopee = [it for it in itens if it["loja"] == "Shopee"]
+    if not da_shopee:
+        return
+    import shopee
+    guardado, agora = ler_json("link_cupons_shopee.json", {}), int(time.time())
+    if agora - guardado.get("quando", 0) > 7 * 86400 or not guardado.get("link"):
+        link = shopee.link_dos_cupons(cfg)
+        if link:
+            guardado = {"link": link, "quando": agora}
+            salvar_json("link_cupons_shopee.json", guardado)
+    if not guardado.get("link"):
+        return  # sem onde resgatar, o cupom não é anunciado
+    for it in da_shopee:
+        it["link_cupons"] = guardado["link"]
+        it["cupom_loja"] = shopee.melhor_cupom(it["preco"], cfg)
 
 
 def juntar_candidatas(reserva, lidos, cfg):
@@ -559,7 +589,9 @@ def escolher_repeticao(boas, reserva, cfg):
     for it in boas + reserva:  # cada lista já vem na ordem de prioridade
         k = chave_post(montar_post(it, cfg, ""))
         if selecao.familia(k) not in recentes:
-            livres.append((tipo_do_post(k) == tipo_do_post(ultima), it))
+            # alterna a loja e, dentro dela, o tipo de produto
+            mesma_loja = k.rsplit("-via-", 1)[-1] == ultima.rsplit("-via-", 1)[-1]
+            livres.append(((mesma_loja, tipo_do_post(k) == tipo_do_post(ultima)), it))
     return [min(livres, key=lambda x: x[0])[1]] if livres else []
 
 
@@ -625,6 +657,7 @@ def main():
     except Exception as e:  # noqa
         print(f"[ml] coleta falhou: {e}", file=sys.stderr)
     itens = [atualizar_historico(hist, it) for it in vistos.values()]
+    cupons_shopee(itens, cfg)  # depois do histórico, que guarda o preço sem cupom
     salvar_json("historico.json", hist)
     # cupom depois do histórico: o histórico guarda o preço normal da loja (cupom acaba rápido)
     try:

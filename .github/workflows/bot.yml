@@ -2,7 +2,7 @@ name: Bot de ofertas
 
 on:
   schedule:
-    # O bot se re-dispara sozinho ao fim de cada rodada (passo "Agenda a próxima rodada"),
+    # O bot deixa a próxima rodada na fila no começo de cada rodada (passo "Deixa a próxima rodada na fila"),
     # inclusive de madrugada: das 23h30 às 6h a rodada só espera (não publica nada) e
     # depois dispara a próxima, para a corrente não depender do cron do GitHub, que atrasa e pula.
     # Estes horários são só reserva, caso a corrente pare.
@@ -23,6 +23,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
+      # A próxima rodada já fica na fila do "concurrency" desde o começo: se a máquina do GitHub cair
+      # no meio (01/01: o canal ficou 3h45 parado), a próxima começa sozinha.
+      - name: Deixa a próxima rodada na fila
+        id: proxima
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run bot.yml --ref main -R "$GITHUB_REPOSITORY"
+
       - name: Confere o horário (ativo das 6h às 23h30 de Brasília)
         id: h
         run: |
@@ -45,6 +54,8 @@ jobs:
 
       - uses: actions/checkout@v4
         if: steps.h.outputs.ativo == 'true'
+        with:
+          ref: main  # a rodada entrou na fila antes: sem isto, usaria o código de uma hora atrás
 
       - name: Baixa os dados salvos (branch estado)
         if: steps.h.outputs.ativo == 'true'
@@ -98,8 +109,8 @@ jobs:
         if: always() && steps.h.outputs.ativo == 'true'
         run: bash salvar.sh
 
-      - name: Agenda a próxima rodada (corrente contínua, inclusive na pausa noturna)
-        if: always()
+      - name: Agenda a próxima rodada (só se não entrou na fila no começo)
+        if: always() && steps.proxima.outcome != 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
