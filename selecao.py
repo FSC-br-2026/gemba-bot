@@ -21,6 +21,7 @@ PADRAO = {
     "repetir_apos_horas": 168,     # ...que não tenha aparecido no canal nesse tempo (7 dias)
     "reserva_desconto_pct": 20,    # ...ou um produto vendido pela KaBuM com esse desconto na loja (0 = desliga)
     "mercado_pct": 15,             # ...ou um jogo com preço pelo menos 15% menor que o de todos os outros vendedores (0 = desliga)
+    "mercado_controles_pct": 10,   # o mesmo para controles oficiais, que variam menos de preço
     "mercado_max_vezes": 1.5,      # rival parceiro acima de 1,5x o preço da oferta é preço inflado: sozinho não serve de comparação
     "candidatas_min": 180,         # oferta de reserva vista há até tantos minutos ainda pode ser postada
     "excluir_palavras": ["carregador", "charging", "dock", "câmera", "camera"],
@@ -164,7 +165,8 @@ def avaliar_mercado(it, precos, mercado, hoje, cfg):
     if "kabum" not in outros and menor > it["preco"] * c["mercado_max_vezes"]:
         return None
     nota = round(100 * (1 - preco / menor), 1)
-    return (nota, menor) if nota >= c["mercado_pct"] else None
+    exigido = c["mercado_controles_pct"] if it["grupo"].startswith("Controles") else c["mercado_pct"]
+    return (nota, menor) if nota >= exigido else None
 
 
 def ficou_mais_barata(preco, anterior, cfg):
